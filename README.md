@@ -1,0 +1,85 @@
+# frostai
+
+A FastAPI backend with two Next.js front ends.
+
+## Layout
+
+| Path       | What it is                                  |
+| ---------- | ------------------------------------------- |
+| `api/`     | FastAPI service, managed with uv            |
+| `landing/` | Public landing site, Next.js + TanStack Query |
+| `app/`     | Product app, Next.js + TanStack Query        |
+
+Each directory is a self-contained project with its own dependencies.
+There is no workspace tooling, so install and run them separately.
+
+## Prerequisites
+
+- [uv](https://docs.astral.sh/uv/) for the Python service.
+  It installs the Python 3.12 toolchain the backend needs, so no system Python is required.
+- Node.js 20.9 or newer, which is what Next.js 16 requires.
+- pnpm for the Next.js projects.
+
+## Running locally
+
+Start all three in separate terminals.
+
+The backend, on port 8000:
+
+```bash
+cd api && uv run fastapi dev
+```
+
+The landing site, on port 3000:
+
+```bash
+cd landing && pnpm install && pnpm dev
+```
+
+The app, on port 3001:
+
+```bash
+cd app && pnpm install && pnpm dev --port 3001
+```
+
+Then open <http://localhost:3000> and <http://localhost:3001>.
+
+## How the app reaches the API
+
+`app/` proxies `/api/*` to the backend through a rewrite in `next.config.ts`.
+This keeps browser requests same-origin, so the backend needs no CORS configuration.
+Client components fetch `/api/health` and friends as relative paths, and TanStack Query handles caching and retries.
+
+The proxy target comes from `API_URL` and defaults to `http://127.0.0.1:8000`.
+
+Next.js bakes rewrite destinations into the build output rather than reading them at startup.
+Set `API_URL` when you build, not only when you run:
+
+```bash
+API_URL=https://api.example.com pnpm run build && pnpm start
+```
+
+`landing/` has the same TanStack Query provider wired up but does not call the backend yet.
+
+## Notes
+
+Browse the dev servers at `localhost`, not `127.0.0.1`.
+Next.js treats `127.0.0.1` as a cross-origin host and blocks its own dev resources, which breaks hot reloading and leaves the page unhydrated.
+Add `allowedDevOrigins: ['127.0.0.1']` to `next.config.ts` if you need both hostnames.
+
+If `http://localhost:8000` hangs but `http://127.0.0.1:8000` works, something else holds port 8000 on IPv6.
+Docker Desktop commonly does this, because `localhost` resolves to `::1` before `127.0.0.1`.
+The backend itself is fine in that case, since it binds IPv4 and the app's proxy uses `127.0.0.1`.
+
+To sidestep it entirely, run the backend on another port and point the app at it:
+
+```bash
+cd api && uv run fastapi dev --port 8010
+```
+
+```bash
+cd app && API_URL=http://127.0.0.1:8010 pnpm dev --port 3001
+```
+
+Moving or renaming `api/` breaks its virtualenv, because the scripts in `.venv/bin` hardcode absolute paths.
+Recreate it with `rm -rf .venv && uv sync`.
