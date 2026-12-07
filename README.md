@@ -27,7 +27,7 @@ Start all three in separate terminals.
 The backend, on port 8000:
 
 ```bash
-cd api && uv run fastapi dev
+cd api && uv run --env-file .env fastapi dev
 ```
 
 The landing site, on port 3000:
@@ -60,6 +60,59 @@ API_URL=https://api.example.com pnpm run build && pnpm start
 ```
 
 `landing/` has the same TanStack Query provider wired up but does not call the backend yet.
+
+## Authentication
+
+Supabase Auth, with email and password, magic links, and Google.
+Sign-in lives entirely in `app/`.
+`landing/` stays public and only links across to it.
+
+Copy the example env files and fill in your project's values:
+
+```bash
+cp app/.env.example app/.env.local && cp api/.env.example api/.env && cp landing/.env.example landing/.env.local
+```
+
+The publishable key is safe to expose in the browser.
+Row-level security, not secrecy, is what keeps your data private.
+
+### How a request is authorized
+
+`app/src/proxy.ts` runs before every page.
+It refreshes the Supabase session, writes the rotated cookies back, and sends signed-out visitors to `/login`.
+Paths under `/api` are left out of its matcher, so the backend answers them with `401` JSON instead of an HTML redirect.
+
+The browser sends the access token to the backend as a bearer header.
+`api/main.py` verifies it against the project's public JWKS, so the backend needs no secret and picks up key rotation on its own.
+Add the `CurrentUser` dependency to any route that should require a signed-in caller:
+
+```python
+@app.get("/me")
+def me(user: CurrentUser):
+    return {"user_id": user["sub"]}
+```
+
+### Supabase project setup
+
+Already configured on the project in `app/.env.local`:
+
+- Site URL is `http://localhost:3001`, and `http://localhost:3001/**` is in the redirect allow list.
+- Email sign-in is enabled, with email confirmation required.
+
+Still to do, because it needs credentials from Google:
+
+- Create an OAuth client in the Google Cloud console, with
+  `https://<project-ref>.supabase.co/auth/v1/callback` as its authorized redirect URI.
+- Paste its client ID and secret into Authentication, Sign In / Providers, Google, and enable the provider.
+
+Until that is done the Google button returns a "provider is not enabled" error.
+Email and password and magic links work already.
+
+Confirmation and magic link emails go through Supabase's shared SMTP on the free plan.
+It only delivers to addresses on the project's team and is rate limited to a handful of messages per hour.
+Configure your own SMTP before letting real users sign up.
+
+When you deploy, add the production origin to the redirect allow list and update the Site URL.
 
 ## Notes
 
