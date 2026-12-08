@@ -134,7 +134,7 @@ export function Composer({
         <button
           type="submit"
           disabled={busy || (!text.trim() && attachments.length === 0)}
-          className="h-11 rounded-lg bg-black px-4 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40 dark:bg-zinc-50 dark:text-black"
+          className="h-11 rounded-lg bg-black px-4 text-sm font-medium text-white transition-colors hover:opacity-90 disabled:bg-black/10 disabled:text-black/40 dark:bg-zinc-50 dark:text-black dark:disabled:bg-white/15 dark:disabled:text-white/40"
         >
           Send
         </button>
