@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { MessageSquare } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { listConversations } from "@/lib/chat";
@@ -13,10 +14,12 @@ import { listConversations } from "@/lib/chat";
 export function NavLink({
   href,
   title,
+  icon,
   children,
 }: {
   href: string;
   title?: string;
+  icon?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const active = usePathname() === href;
@@ -24,13 +27,14 @@ export function NavLink({
     <Link
       href={href}
       title={title}
-      className={`block truncate rounded-lg px-3 py-2 text-sm transition-colors ${
+      className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ${
         active
           ? "bg-black/10 font-medium text-black dark:bg-white/15 dark:text-zinc-50"
           : "text-zinc-600 hover:bg-black/5 dark:text-zinc-400 dark:hover:bg-white/10"
       }`}
     >
-      {children}
+      {icon}
+      <span className="truncate">{children}</span>
     </Link>
   );
 }
@@ -46,6 +50,7 @@ export function ConversationList() {
       key={conversation.id}
       href={`/c/${conversation.id}`}
       title={conversation.title}
+      icon={<MessageSquare aria-hidden className="size-4 shrink-0" />}
     >
       {conversation.title}
     </NavLink>

@@ -1,22 +1,63 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+/* The theme follows the OS until a choice is stored, which the inline script in
+   the root layout pins onto <html>. Keeping the system case in CSS means no
+   flash, a live response to an OS switch, and a sane page without JavaScript. */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+}
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* light-dark() and native widgets both read color-scheme, so pinning it is
+     all a stored choice has to do. */
+  color-scheme: light dark;
+  --background: light-dark(#ffffff, #0a0a0a);
+  --foreground: light-dark(#171717, #ededed);
+  --border: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.15));
+
+  /* shadcn/ui tokens. light-dark() keeps one definition per token, so the
+     stored choice on <html> drives these the same way it drives the rest. */
+  --popover: light-dark(oklch(1 0 0), oklch(0.21 0.006 285.885));
+  --popover-foreground: light-dark(oklch(0.141 0.005 285.823), oklch(0.985 0 0));
+  --muted-foreground: light-dark(oklch(0.552 0.016 285.938), oklch(0.705 0.015 286.067));
+  --accent: light-dark(oklch(0.967 0.001 286.375), oklch(0.274 0.006 286.033));
+  --accent-foreground: light-dark(oklch(0.21 0.006 285.885), oklch(0.985 0 0));
+  --input: light-dark(oklch(0.92 0.004 286.32), oklch(1 0 0 / 15%));
+  --ring: light-dark(oklch(0.705 0.015 286.067), oklch(0.552 0.016 285.938));
+  --destructive: light-dark(oklch(0.577 0.245 27.325), oklch(0.704 0.191 22.216));
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-border: var(--border);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
