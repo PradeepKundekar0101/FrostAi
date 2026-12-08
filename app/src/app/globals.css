@@ -24,3 +24,115 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Markdown in assistant replies. Tailwind's preflight strips list markers and
+   heading sizes, so each element has to be put back deliberately. Colours are
+   mixed from currentColor, which keeps one rule working in light and dark. */
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown pre,
+.markdown table,
+.markdown blockquote {
+  margin: 0.75em 0;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4 {
+  margin: 1.2em 0 0.5em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.markdown h1 {
+  font-size: 1.3em;
+}
+
+.markdown h2 {
+  font-size: 1.2em;
+}
+
+.markdown h3 {
+  font-size: 1.1em;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: 1.4em;
+}
+
+.markdown ul {
+  list-style: disc;
+}
+
+.markdown ol {
+  list-style: decimal;
+}
+
+.markdown li {
+  margin: 0.25em 0;
+}
+
+.markdown a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.markdown code {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 0.9em;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  padding: 0.1em 0.35em;
+  border-radius: 0.3em;
+}
+
+.markdown pre {
+  overflow-x: auto;
+  padding: 0.75em 0.9em;
+  border-radius: 0.6em;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.markdown pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.875em;
+}
+
+.markdown blockquote {
+  padding-left: 0.9em;
+  border-left: 2px solid color-mix(in srgb, currentColor 25%, transparent);
+  opacity: 0.85;
+}
+
+.markdown table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.markdown th,
+.markdown td {
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  padding: 0.35em 0.6em;
+  text-align: left;
+}
+
+.markdown th {
+  font-weight: 600;
+}
+
+.markdown hr {
+  margin: 1em 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
