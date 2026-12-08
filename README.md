@@ -240,6 +240,81 @@ Two things worth knowing before trusting it.
 There is no eval set yet, so "did the reranker help?" and "does hybrid beat dense alone on these documents?" are currently unanswered; Qdrant's own benchmarks show fusion losing to dense-only on some datasets, so this is worth measuring rather than assuming.
 And deleting a document from object storage does not remove its chunks, because nothing deletes documents yet.
 
+### Memory
+
+Three kinds, and the one thing they have in common is that the user can see and
+delete all of it, in Settings.
+
+**Semantic** memory is a list of short facts about the user: what they prefer,
+what they are working on, how they want answers written.
+After every exchange the browser posts both sides to `POST /memory`, where a
+Haiku call pulls out anything durable and stores it.
+Re-proposing a fact it already knows is free, because `(user_id, fact)` is
+unique, so the extractor never has to be shown what it has said before.
+Every fact goes into the system prompt whole.
+There is no retrieval step: a dozen sentences are not worth one, and putting
+them in verbatim is what makes Settings an honest account of what the model was
+told.
+
+**Procedural** memory is skills - a name, a description of when it applies, and
+the instructions to follow.
+Type `/` in the composer to pick one, or say nothing and `plan` in
+`api/memory.py` picks one for you; either way the thread says which skill
+answered.
+The skill name is stored on both messages, so the notice survives a reload and
+so does an interrupted reply's choice of skill.
+A skill the user names and a skill the planner guesses are the same code path
+with the same source of instructions: the name travels, the body never does, so
+`skill` in a chat request cannot be used to inject a prompt.
+
+Skills in `app/src/lib/skill-library.ts` are a starting set, added with one
+click.
+It is a constant rather than a fetch: a skill is a prompt the model will follow,
+so a list of them loaded from somewhere else at runtime is a list of prompts
+somebody else controls.
+
+**Episodic** memory is the `events` table - one row per message sent and per
+file uploaded, written by the browser beside the thing it describes.
+This is what makes "the documents I uploaded last week about refunds"
+answerable, and it is why it is a table rather than more vectors: "last week" is
+a range no embedding of a question can express.
+`plan` reads the date range and the one distinctive word out of the question in
+the same call that picks the skill, and `db.events` turns them into a range
+filter and a trigram `ilike`.
+
+The custom system prompt in Settings is **added** to the assistant's own
+instructions, never a replacement for them.
+
+#### Why the API reads the database
+
+Everything else here is written from the browser under row-level security, and
+memory is too.
+But the system prompt has to be assembled before the first token of a reply,
+and shipping a user's whole memory up with every chat request would put all of
+it in a request body on every turn.
+So `api/db.py` reads those four tables with the service role key, which bypasses
+row-level security.
+That makes the tenancy boundary the API's own: every query goes through one
+function, `_get`, and every query carries `user_id=eq.<sub>` from the caller's
+verified token.
+Nothing else in that module builds a URL, for the same reason `retrieval.search`
+is the only place a Qdrant filter is built.
+
+Memory is optional in the same way retrieval is.
+With `SUPABASE_SERVICE_ROLE_KEY` unset, `db.enabled()` is false and the chat
+runs on the base prompt alone, exactly as it did before any of this existed.
+A failure reading it costs a less personal answer, not the answer.
+
+#### What is not there yet
+
+Facts are only ever added and deleted, never revised: tell it you have moved to
+Berlin and both cities sit in the list until you delete the old one.
+Nothing ages out, either, so a long-lived account's prompt grows until someone
+prunes it - the 100-row cap in `db.memories` is a ceiling, not a policy.
+And the planner is a second model call in front of every message, which buys the
+skill choice and the date range at the cost of about a second before the first
+token.
+
 ## Notes
 
 Browse the dev servers at `localhost`, not `127.0.0.1`.

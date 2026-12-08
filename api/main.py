@@ -2,6 +2,7 @@ import asyncio
 import os
 from functools import lru_cache
 from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
 import anthropic
 import jwt
@@ -11,6 +12,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
 import attachments
+import db
+import memory
 import retrieval
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
@@ -91,12 +94,6 @@ def me(user: CurrentUser):
 MODELS = {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"}
 DEFAULT_MODEL = "claude-opus-5-5"
 
-SYSTEM = (
-    "You are frostai, a helpful assistant in a chat app. "
-    "Answer directly and keep it as short as the question allows. "
-    "Use Markdown for code and lists."
-)
-
 # Whether to search is the model's decision, made as part of a reply it is
 # already generating: on the questions that need no documents it simply does
 # not call this, which costs nothing, where a search run on every message costs
@@ -153,6 +150,14 @@ class ChatRequest(BaseModel):
     # request from running up an unbounded bill.
     messages: list[ChatMessage] = Field(min_length=1, max_length=100)
     model: str = DEFAULT_MODEL
+    # A skill the user named with `/`. Just the name: the instructions are read
+    # from their own row, so this cannot be used to inject a prompt.
+    skill: str | None = Field(default=None, max_length=200)
+
+
+class ExtractRequest(BaseModel):
+    user: str = Field(max_length=50_000)
+    assistant: str = Field(max_length=50_000)
 
 
 class UploadRequest(BaseModel):
@@ -169,6 +174,13 @@ class IndexRequest(BaseModel):
 @lru_cache
 def anthropic_client() -> anthropic.AsyncAnthropic:
     return anthropic.AsyncAnthropic()
+
+
+@lru_cache
+def planner_client() -> anthropic.Anthropic:
+    """Sync, because the planner runs in a worker thread beside the other
+    blocking preparation rather than concurrently with it."""
+    return anthropic.Anthropic()
 
 
 @app.post("/uploads")
@@ -261,6 +273,69 @@ def run_search(user_id: str, query: str, attached: tuple[str, ...]) -> str:
     return retrieval.passages_as_text(retrieval.search(user_id, query, attached))
 
 
+def recall(
+    messages: list[ChatMessage], user_id: str, named_skill: str | None
+) -> tuple[str, str | None, dict[str, str] | None]:
+    """The system prompt for this turn, the skill it used, and history to cite.
+
+    Blocking: four HTTP calls and one cheap model call. Call it off the event
+    loop. Returns the plain prompt when memory is unconfigured, so the chat
+    behaves exactly as it did before memory existed.
+    """
+    if not db.enabled():
+        return memory.BASE, None, None
+
+    custom = db.system_prompt(user_id)
+    facts = db.memories(user_id)
+    skills = db.skills(user_id)
+    by_name = {skill["name"]: skill for skill in skills}
+
+    last = messages[-1]
+    question = last.content if last.role == "user" else ""
+
+    # The planner answers two questions off one sentence: which skill applies,
+    # and what slice of the user's past is being asked about. Skipped when
+    # there is nothing for it to decide.
+    routed: dict[str, Any] = {"skill": None, "since": None, "until": None, "find": None}
+    if question.strip() and (skills or not named_skill):
+        routed = memory.plan(planner_client(), question, skills)
+
+    # A skill the user typed wins over one the planner guessed, and a name that
+    # is not theirs is simply not a skill.
+    skill = by_name.get(named_skill) if named_skill else by_name.get(routed["skill"])
+
+    history = None
+    if routed["since"] or routed["until"] or routed["find"]:
+        rows = db.events(
+            user_id,
+            since=routed["since"],
+            until=routed["until"],
+            contains=routed["find"],
+        )
+        if rows:
+            history = memory.events_block(rows)
+
+    return memory.build_system(custom, facts, skill), (skill or {}).get("name"), history
+
+
+@app.post("/memory", status_code=status.HTTP_202_ACCEPTED)
+def remember(body: ExtractRequest, user: CurrentUser, background: BackgroundTasks):
+    """Keep whatever one exchange said durably about the user.
+
+    Returns as soon as the work is queued: nothing in the UI waits on it, and a
+    fact learned a second late is a fact learned.
+    """
+    if not db.enabled() or not ANTHROPIC_API_KEY:
+        return {"queued": False}
+
+    def work() -> None:
+        facts = memory.extract(planner_client(), body.user, body.assistant)
+        db.add_memories(user["sub"], facts)
+
+    background.add_task(work)
+    return {"queued": True}
+
+
 @app.post("/chat")
 async def chat(body: ChatRequest, user: CurrentUser) -> StreamingResponse:
     """Stream Claude's reply to a transcript as plain text.
@@ -300,6 +375,17 @@ async def chat(body: ChatRequest, user: CurrentUser) -> StreamingResponse:
     except Exception:
         offer_search = False
 
+    # Same bargain as retrieval: memory that cannot be read costs a less
+    # personal answer, not the answer.
+    try:
+        system, skill_used, history = await asyncio.to_thread(
+            recall, body.messages, user["sub"], body.skill
+        )
+    except Exception:
+        system, skill_used, history = memory.BASE, None, None
+    if history:
+        model_messages[-1]["content"].insert(0, history)
+
     async def tokens():
         conversation: list[Any] = list(model_messages)
         try:
@@ -307,7 +393,7 @@ async def chat(body: ChatRequest, user: CurrentUser) -> StreamingResponse:
                 async with anthropic_client().beta.messages.stream(
                     model=body.model,
                     max_tokens=16_000,
-                    system=SYSTEM,
+                    system=system,
                     # Documents are re-sent every turn; at cache-read prices
                     # that costs a twentieth of sending them fresh each time.
                     cache_control={"type": "ephemeral"},
@@ -357,4 +443,10 @@ async def chat(body: ChatRequest, user: CurrentUser) -> StreamingResponse:
             # SSE framing if the client needs to tell prose from an error.
             yield f"\n\n[frostai could not finish this reply: {type(exc).__name__}]"
 
-    return StreamingResponse(tokens(), media_type="text/plain; charset=utf-8")
+    # The skill cannot go in the body: the body is the reply, byte for byte, and
+    # the UI has to name the skill before the first token arrives. Percent-encoded
+    # because a header is latin-1 and a skill name is whatever the user typed.
+    headers = {"X-Skill": quote(skill_used)} if skill_used else {}
+    return StreamingResponse(
+        tokens(), media_type="text/plain; charset=utf-8", headers=headers
+    )

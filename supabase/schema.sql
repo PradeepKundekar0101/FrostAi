@@ -102,3 +102,101 @@ create policy documents_own on public.documents
   for all to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+-- Memory, in three kinds, plus the one setting that is not a conversation's.
+--
+-- All four tables are read and written from the browser under the same
+-- one-policy-per-table rule as the rest. The API reads them too, with the
+-- service role key, which is why `api/db.py` filters every query on the user
+-- id out of the caller's verified token: the service role bypasses RLS, so
+-- that filter is the whole boundary on the API's side.
+
+-- Semantic memory: what the assistant knows about you, in short sentences the
+-- user can read and delete. Small on purpose - every row goes into the system
+-- prompt, so there is nothing to retrieve from.
+create table if not exists public.memories (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  -- The fact itself, as one sentence. Unique per user so the extractor can
+  -- re-propose the same thing every turn without the list growing.
+  fact text not null,
+  created_at timestamptz not null default now(),
+  unique (user_id, fact)
+);
+
+-- Procedural memory: a named instruction the model follows when the task calls
+-- for it. `instructions` is the body the model is given; `description` is what
+-- the picker and the model read to decide whether it applies.
+create table if not exists public.skills (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  name text not null,
+  description text not null,
+  instructions text not null,
+  created_at timestamptz not null default now(),
+  unique (user_id, name)
+);
+
+-- Episodic memory: what you did, when. One row per user message and per
+-- upload, written by the browser alongside the thing it describes. Answering
+-- "the documents from last week that mentioned X" is a date range over this
+-- table and a text search inside it, which is why both columns are indexed.
+create table if not exists public.events (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  kind text not null check (kind in ('message', 'upload')),
+  -- What happened, in the user's own words: the message they sent or the name
+  -- of the file they uploaded.
+  summary text not null,
+  -- The conversation or object key it refers to, so an answer can link to it.
+  ref text,
+  occurred_at timestamptz not null default now()
+);
+
+-- One row per user. A table rather than columns on auth.users, which is
+-- Supabase's and should not be written to.
+create table if not exists public.settings (
+  user_id uuid primary key default auth.uid() references auth.users on delete cascade,
+  -- Added to the assistant's own instructions, never a replacement for them.
+  system_prompt text not null default ''
+);
+
+create index if not exists memories_user_idx on public.memories (user_id, created_at desc);
+create index if not exists skills_user_idx on public.skills (user_id, name);
+create index if not exists events_user_occurred_idx on public.events (user_id, occurred_at desc);
+-- Trigram, not full text: "refund" has to match "refunded" and "Refunds.pdf",
+-- and these summaries are short enough that there is no ranking to do.
+-- In `extensions`, where Supabase keeps them, rather than beside our own
+-- tables in `public`; the operator class is therefore schema-qualified too.
+create extension if not exists pg_trgm with schema extensions;
+create index if not exists events_summary_idx
+  on public.events using gin (summary extensions.gin_trgm_ops);
+
+alter table public.memories enable row level security;
+alter table public.skills enable row level security;
+alter table public.events enable row level security;
+alter table public.settings enable row level security;
+
+drop policy if exists memories_own on public.memories;
+create policy memories_own on public.memories
+  for all to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists skills_own on public.skills;
+create policy skills_own on public.skills
+  for all to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists events_own on public.events;
+create policy events_own on public.events
+  for all to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists settings_own on public.settings;
+create policy settings_own on public.settings
+  for all to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- Which skill answered, so the notice in the thread survives a reload. A
+-- column rather than a join: it is read with the message and never alone.
+alter table public.messages add column if not exists skill text;

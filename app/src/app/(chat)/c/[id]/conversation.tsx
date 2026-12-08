@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Sparkles } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
@@ -13,6 +14,7 @@ import {
   DEFAULT_MODEL,
   getConversation,
   listMessages,
+  remember,
   setModel,
   streamReply,
   type Attachment,
@@ -23,6 +25,7 @@ export function Conversation() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const [streamed, setStreamed] = useState<string | null>(null);
+  const [streamedSkill, setStreamedSkill] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const answering = useRef<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
@@ -48,6 +51,7 @@ export function Conversation() {
 
     answering.current = last.id;
     setStreamed("");
+    setStreamedSkill(null);
     setError(null);
 
     streamReply(
@@ -58,15 +62,24 @@ export function Conversation() {
       })),
       model,
       setStreamed,
+      // The skill the user typed was stored on their own message, so it
+      // survives the reload that resumes an interrupted reply.
+      last.skill,
+      setStreamedSkill,
     )
-      .then(async (reply) => {
-        if (reply.trim()) await addMessage(id, "assistant", reply);
+      .then(async ({ text, skill }) => {
+        if (text.trim()) await addMessage(id, "assistant", text, [], skill);
         setStreamed(null);
+        setStreamedSkill(null);
         await queryClient.invalidateQueries({ queryKey: ["messages", id] });
         queryClient.invalidateQueries({ queryKey: ["conversations"] });
+        // Semantic memory, learned from the exchange that just finished. Fire
+        // and forget, and nothing in the thread depends on it.
+        if (text.trim()) remember(last.content, text).catch(() => {});
       })
       .catch((cause: Error) => {
         setStreamed(null);
+        setStreamedSkill(null);
         setError(cause.message);
       });
   }, [messages, model, id, queryClient]);
@@ -75,10 +88,10 @@ export function Conversation() {
     bottom.current?.scrollIntoView({ block: "end" });
   }, [messages, streamed]);
 
-  async function send(text: string, attachments: Attachment[]) {
+  async function send(text: string, attachments: Attachment[], skill: string | null) {
     setError(null);
     try {
-      await addMessage(id, "user", text, attachments);
+      await addMessage(id, "user", text, attachments, skill);
       await queryClient.invalidateQueries({ queryKey: ["messages", id] });
     } catch (cause) {
       setError((cause as Error).message);
@@ -108,6 +121,7 @@ export function Conversation() {
               content={streamed || "…"}
               id="streaming"
               attachments={[]}
+              skill={streamedSkill}
             />
           )}
           {error && (
@@ -131,12 +145,20 @@ export function Conversation() {
   );
 }
 
-function Bubble({ role, content, attachments }: Message) {
+function Bubble({ role, content, attachments, skill }: Message) {
   const user = role === "user";
   return (
     <div
       className={`flex flex-col gap-2 ${user ? "items-end" : "items-start"}`}
     >
+      {/* Only on the reply: on a user message the skill is the request, not
+          something that happened. */}
+      {!user && skill && (
+        <p className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+          <Sparkles aria-hidden className="size-3.5 shrink-0" />
+          Using the <span className="font-medium">{skill}</span> skill
+        </p>
+      )}
       {attachments?.length > 0 && (
         <div
           className={`flex max-w-[85%] flex-wrap gap-2 ${user ? "justify-end" : ""}`}
