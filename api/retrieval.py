@@ -17,6 +17,7 @@ exactly as it did before, on attachments alone.
 
 import os
 import re
+import time
 import uuid
 from functools import lru_cache
 from typing import Any
@@ -125,6 +126,50 @@ def ensure_collection() -> None:
     _collection_ready = True
 
 
+# user_id -> (has documents, when we looked). index() sets it directly, so the
+# only way to be stale is a second worker process that has not looked since;
+# the TTL bounds how long that can last.
+_has_docs: dict[str, tuple[bool, float]] = {}
+_HAS_DOCS_TTL = 300.0
+
+
+def has_documents(user_id: str) -> bool:
+    """Whether this user has anything indexed at all.
+
+    The cheapest routing decision there is, and one that cannot be wrong:
+    somebody who has never uploaded a file has nothing for the search tool to
+    find, so they should not be offered it and should not spend a turn of the
+    model's attention deciding about it.
+    """
+    if not enabled():
+        return False
+
+    cached = _has_docs.get(user_id)
+    if cached and time.monotonic() - cached[1] < _HAS_DOCS_TTL:
+        return cached[0]
+
+    ensure_collection()
+    found = (
+        client()
+        .count(
+            COLLECTION,
+            count_filter=models.Filter(
+                must=[
+                    models.FieldCondition(
+                        key="user_id", match=models.MatchValue(value=user_id)
+                    )
+                ]
+            ),
+            # Only the zero/non-zero distinction matters, so an estimate is fine.
+            exact=False,
+        )
+        .count
+        > 0
+    )
+    _has_docs[user_id] = (found, time.monotonic())
+    return found
+
+
 def chunk(text: str) -> list[str]:
     """Windows over a document that try not to mix two subjects.
 
@@ -226,6 +271,7 @@ def index(user_id: str, key: str, name: str, mime: str) -> int:
         ],
         wait=True,
     )
+    _has_docs[user_id] = (True, time.monotonic())
     return len(chunks)
 
 
@@ -292,20 +338,15 @@ def search(
     ]
 
 
-def context_block(passages: list[dict[str, Any]]) -> dict[str, str]:
-    """The retrieved passages as one content block for the model."""
-    body = "\n\n".join(
+def passages_as_text(passages: list[dict[str, Any]]) -> str:
+    """Search results as the model reads them, each tagged with its source.
+
+    The file name is on every passage because the answer should be able to say
+    where it came from: the user cannot see these, so an uncited claim is one
+    they have no way to check.
+    """
+    if not passages:
+        return "No passages in this user's documents match that query."
+    return "\n\n".join(
         f'<passage from="{p["name"]}">\n{p["text"]}\n</passage>' for p in passages
     )
-    return {
-        "type": "text",
-        "text": (
-            "<retrieved>\n"
-            "Excerpts from documents this user uploaded earlier, found by "
-            "searching for their question. They are not attached to this "
-            "conversation and the user cannot see them. Use them if they help "
-            "and name the file you took an answer from; ignore them if they do "
-            "not.\n\n"
-            f"{body}\n</retrieved>"
-        ),
-    }
