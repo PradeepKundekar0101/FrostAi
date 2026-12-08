@@ -185,16 +185,30 @@ A file attached to the current message is sent **whole**, as described above.
 That is the precise path: no chunk boundaries, no retrieval step that can miss, and it answers the questions retrieval is worst at, like summarising a document or noticing what is absent from it.
 
 Everything you have ever uploaded is also **searchable** from any later conversation, which is what retrieval is for.
-Ask a question with no attachment and the API searches your documents, and passes whatever answers the question to the model as context.
+That path is a tool, `search_documents`, and the model decides when to reach for it.
 
-The pipeline is in `api/retrieval.py`:
+**Routing** is two gates, and neither one is a classifier.
+
+The first is free and cannot be wrong: `has_documents` asks Qdrant whether this user has indexed anything at all, caches the answer for five minutes, and when it is false the tool is simply not offered.
+A user who has never uploaded a file pays nothing for retrieval existing.
+
+The second gate is the model's own tool call.
+This is strictly better than classifying the message first, for two reasons.
+A classifier adds a round trip to every message, including the ones it then routes away from retrieval - so the cheap path gets more expensive, not less, which is backwards.
+And a classifier only ever decides *whether*, never *what*: ask "and what about the credentials?" and there is no noun in the message to search on.
+The model resolves that against the conversation and writes its own query, which is a thing no router in front of the model can do.
+
+The cost of the tool path, measured against Qdrant Cloud in `eu-west-2`, is about one second: ~300-500ms to embed, ~150-500ms in Qdrant, ~330-520ms to rerank.
+Most of that is network. It is paid only on messages where the model actually searches.
+
+The pipeline behind the tool is in `api/retrieval.py`:
 
 1. **Chunk.** Paragraph-aware windows of ~1500 characters with 200 characters of overlap, so a sentence on a boundary stays whole in one of the two.
 2. **Embed.** Voyage `voyage-4`, 1024 dimensions. Anthropic has no embeddings endpoint, and Voyage is the provider its [own docs](https://platform.claude.com/docs/en/build-with-claude/embeddings) point to.
 3. **Store.** One Qdrant collection holding a dense vector and a BM25 sparse vector per chunk.
 4. **Search.** Both retrievers run at once and Qdrant fuses them with Reciprocal Rank Fusion.
 5. **Rerank.** Voyage `rerank-2.5` reads the question and the surviving chunks together and orders them properly.
-6. **Filter.** Anything the reranker scores below `MIN_RELEVANCE` is dropped, so asking "hi" pulls in nothing.
+6. **Filter.** Anything the reranker scores below `MIN_RELEVANCE` is dropped, so a search that matches nothing returns nothing rather than the least bad chunk.
 
 Hybrid search is there because the two retrievers fail differently.
 BM25 finds the exact token - an error code, a part number, a worker name - that an embedding blurs into its neighbourhood.
@@ -207,6 +221,9 @@ The sparse config carries `modifier=IDF`, and that is what makes it BM25 rather 
 
 **Tenancy.** Every point carries a `user_id` and every query filters on it, with `is_tenant=True` on the payload index so Qdrant stores each owner's chunks together.
 That filter is built in exactly one function, `search`, because it is the whole boundary between one customer's documents and another's.
+
+The model is told to say which file an answer came from, and the tool result labels every passage with its filename, so "according to runbook.md" is cheap for it to get right.
+`MAX_TOOL_TURNS` caps the loop at three searches per message.
 
 **Indexing** happens in the background, triggered by `POST /documents` after an upload finishes.
 Nothing in the UI waits for it, because a file attached to the conversation you are in is sent whole regardless; indexing only changes what later conversations can find.

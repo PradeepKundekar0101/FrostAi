@@ -10,6 +10,7 @@ import io
 import pytest
 from qdrant_client import models
 
+import attachments as attachments_module
 import retrieval
 from attachments import text_for_index
 
@@ -227,19 +228,95 @@ def test_disabled_retrieval_is_silent(monkeypatch):
     assert retrieval.search(USER, "a real question") == []
 
 
-# --- the block handed to the model ---------------------------------------
+# --- the tool result -----------------------------------------------------
 
 
-def test_context_block_names_each_source():
-    block = retrieval.context_block(
+def test_passages_name_each_source():
+    text = retrieval.passages_as_text(
         [
             {"name": "runbook.md", "key": "k1", "text": "restart the worker", "score": 0.9},
             {"name": "sales.xlsx", "key": "k2", "text": "EMEA 210500", "score": 0.8},
         ]
     )
-    assert block["type"] == "text"
-    assert 'from="runbook.md"' in block["text"]
-    assert 'from="sales.xlsx"' in block["text"]
-    assert "restart the worker" in block["text"]
-    # The model has to know the user cannot see these.
-    assert "cannot see" in block["text"]
+    assert 'from="runbook.md"' in text
+    assert 'from="sales.xlsx"' in text
+    assert "restart the worker" in text
+
+
+def test_no_passages_says_so_rather_than_returning_empty():
+    # An empty tool result reads to the model as a broken tool. It should read
+    # as an answered question with a negative answer.
+    text = retrieval.passages_as_text([])
+    assert text.strip()
+    assert "No passages" in text
+
+
+# --- the gate in front of the model --------------------------------------
+
+
+class CountingQdrant:
+    def __init__(self, count):
+        self.count_value = count
+        self.calls = 0
+
+    def count(self, collection, count_filter=None, exact=True):
+        self.calls += 1
+        self.last_filter = count_filter
+        return type("C", (), {"count": self.count_value})()
+
+
+@pytest.fixture
+def gated(monkeypatch):
+    monkeypatch.setattr(retrieval, "enabled", lambda: True)
+    monkeypatch.setattr(retrieval, "ensure_collection", lambda: None)
+    monkeypatch.setattr(retrieval, "_has_docs", {})
+
+    def install(count):
+        qdrant = CountingQdrant(count)
+        monkeypatch.setattr(retrieval, "client", lambda: qdrant)
+        return qdrant
+
+    return install
+
+
+def test_a_user_with_no_documents_is_not_offered_the_tool(gated):
+    gated(0)
+    assert retrieval.has_documents(USER) is False
+
+
+def test_a_user_with_documents_is(gated):
+    gated(12)
+    assert retrieval.has_documents(USER) is True
+
+
+def test_the_gate_is_scoped_to_one_user(gated):
+    qdrant = gated(3)
+    retrieval.has_documents(USER)
+    condition = qdrant.last_filter.must[0]
+    assert condition.key == "user_id"
+    assert condition.match.value == USER
+
+
+def test_the_answer_is_cached_so_it_is_not_a_round_trip_per_message(gated):
+    qdrant = gated(5)
+    for _ in range(4):
+        retrieval.has_documents(USER)
+    assert qdrant.calls == 1
+
+
+def test_indexing_opens_the_gate_without_another_round_trip(gated, monkeypatch):
+    qdrant = gated(0)
+    assert retrieval.has_documents(USER) is False
+
+    # A first upload has to take effect immediately, not at the end of the TTL.
+    monkeypatch.setattr(retrieval, "_embed", lambda texts, kind: [[0.0]] * len(texts))
+    monkeypatch.setattr(attachments_module, "fetch", lambda key: b"some text to index")
+    qdrant.upsert = lambda **kwargs: None
+    retrieval.index(USER, f"u/{USER}/1/notes.txt", "notes.txt", "text/plain")
+
+    assert retrieval.has_documents(USER) is True
+
+
+def test_disabled_retrieval_offers_nothing(monkeypatch):
+    monkeypatch.setattr(retrieval, "enabled", lambda: False)
+    assert retrieval.has_documents(USER) is False
