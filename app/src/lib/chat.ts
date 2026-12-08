@@ -1,3 +1,4 @@
+import { recordEvent } from "@/lib/memory";
 import { createClient } from "@/lib/supabase/client";
 
 export type Role = "user" | "assistant";
@@ -26,6 +27,8 @@ export type Message = {
   role: Role;
   content: string;
   attachments: Attachment[];
+  /** The skill that answered, if one did. Shown above the reply. */
+  skill: string | null;
 };
 
 // Labels are a UI concern, so the list lives here rather than coming from the
@@ -73,7 +76,7 @@ export async function setModel(id: string, model: string): Promise<void> {
 export async function listMessages(conversationId: string): Promise<Message[]> {
   const { data, error } = await createClient()
     .from("messages")
-    .select("id, role, content, attachments")
+    .select("id, role, content, attachments, skill")
     .eq("conversation_id", conversationId)
     .order("created_at");
   if (error) throw new Error(error.message);
@@ -85,11 +88,19 @@ export async function addMessage(
   role: Role,
   content: string,
   attachments: Attachment[] = [],
+  skill: string | null = null,
 ): Promise<void> {
   const { error } = await createClient()
     .from("messages")
-    .insert({ conversation_id: conversationId, role, content, attachments });
+    .insert({ conversation_id: conversationId, role, content, attachments, skill });
   if (error) throw new Error(error.message);
+
+  // Episodic memory, written here because this is the one place a user message
+  // is stored. Best-effort: a missing event costs a gap in history, and
+  // failing the send over it would cost the message.
+  if (role === "user" && content.trim()) {
+    recordEvent("message", content, conversationId).catch(() => {});
+  }
 }
 
 // A title from the first message, rather than a second model call for it.
@@ -102,6 +113,7 @@ export async function startConversation(
   firstMessage: string,
   model: string,
   attachments: Attachment[] = [],
+  skill: string | null = null,
 ): Promise<string> {
   const { data, error } = await createClient()
     .from("conversations")
@@ -109,7 +121,7 @@ export async function startConversation(
     .select("id")
     .single();
   if (error) throw new Error(error.message);
-  await addMessage(data.id, "user", firstMessage, attachments);
+  await addMessage(data.id, "user", firstMessage, attachments, skill);
   return data.id;
 }
 
@@ -165,6 +177,8 @@ export async function uploadFile(file: File): Promise<Attachment> {
   const { error } = await createClient().from("documents").insert(attachment);
   if (error) throw new Error(error.message);
 
+  recordEvent("upload", file.name, key).catch(() => {});
+
   // Queue it for the search index. Nothing waits on this: the file is sent
   // whole to the model in this conversation either way, and indexing only
   // changes what the conversations after this one can find.
@@ -185,16 +199,24 @@ export async function downloadUrl(key: string): Promise<string> {
   return (await res.json()).url;
 }
 
-/** Streams a reply, calling `onText` with the text so far. Resolves to all of it. */
+/**
+ * Streams a reply, calling `onText` with the text so far.
+ *
+ * Resolves to the whole reply and the skill that produced it. The skill arrives
+ * as a header rather than in the body, so the thread can say which skill is
+ * being used before the first token of the answer lands.
+ */
 export async function streamReply(
   messages: Pick<Message, "role" | "content" | "attachments">[],
   model: string,
   onText: (soFar: string) => void,
-): Promise<string> {
+  skill: string | null = null,
+  onSkill?: (name: string) => void,
+): Promise<{ text: string; skill: string | null }> {
   const response = await fetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(await authHeader()) },
-    body: JSON.stringify({ messages, model }),
+    body: JSON.stringify({ messages, model, skill }),
   });
   if (!response.ok || !response.body) {
     const detail = await response
@@ -204,12 +226,25 @@ export async function streamReply(
     throw new Error(detail ?? `Chat API returned ${response.status}`);
   }
 
+  const header = response.headers.get("X-Skill");
+  const used = header ? decodeURIComponent(header) : null;
+  if (used) onSkill?.(used);
+
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let full = "";
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) return full;
+    if (done) return { text: full, skill: used };
     full += value;
     onText(full);
   }
+}
+
+/** Keeps whatever one exchange said durably about the user. Fire and forget. */
+export async function remember(user: string, assistant: string): Promise<void> {
+  await fetch("/api/memory", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(await authHeader()) },
+    body: JSON.stringify({ user, assistant }),
+  });
 }

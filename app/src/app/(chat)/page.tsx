@@ -21,11 +21,11 @@ export default function NewChatPage() {
 
   // The reply is not started here: the conversation page streams one whenever
   // the last stored message is still unanswered, which also covers a reload.
-  async function send(text: string, attachments: Attachment[]) {
+  async function send(text: string, attachments: Attachment[], skill: string | null) {
     setPending(true);
     setError(null);
     try {
-      const id = await startConversation(text, model, attachments);
+      const id = await startConversation(text, model, attachments, skill);
       queryClient.invalidateQueries({ queryKey: ["conversations"] });
       router.push(`/c/${id}`);
     } catch (cause) {

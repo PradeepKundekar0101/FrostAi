@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { LibraryBig, LogOut, SquarePen } from "lucide-react";
+import { LibraryBig, LogOut, Settings, SquarePen } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Suspense } from "react";
@@ -41,6 +41,12 @@ export default function ChatLayout({ children }: LayoutProps<"/">) {
               icon={<LibraryBig aria-hidden className="size-4 shrink-0" />}
             >
               Library
+            </NavLink>
+            <NavLink
+              href="/settings"
+              icon={<Settings aria-hidden className="size-4 shrink-0" />}
+            >
+              Settings
             </NavLink>
           </Suspense>
         </nav>

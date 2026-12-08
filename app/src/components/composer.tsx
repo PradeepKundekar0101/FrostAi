@@ -1,5 +1,7 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
+import { Sparkles } from "lucide-react";
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { formatSize } from "@/components/attachment";
 import {
@@ -10,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { MODELS, uploadFile, type Attachment } from "@/lib/chat";
+import { listSkills, type Skill } from "@/lib/memory";
 
 export function Composer({
   onSend,
@@ -17,7 +20,7 @@ export function Composer({
   model,
   onModelChange,
 }: {
-  onSend: (text: string, attachments: Attachment[]) => void;
+  onSend: (text: string, attachments: Attachment[], skill: string | null) => void;
   disabled?: boolean;
   model: string;
   onModelChange: (model: string) => void;
@@ -25,9 +28,32 @@ export function Composer({
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [uploading, setUploading] = useState(0);
+  const [skill, setSkill] = useState<Skill | null>(null);
+  const [highlighted, setHighlighted] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+
+  const { data: skills } = useQuery({ queryKey: ["skills"], queryFn: listSkills });
+
+  // The picker is open while a `/word` is being typed at the very start of the
+  // message, which is the only place it could mean a skill rather than a
+  // slash in a sentence or a path.
+  const typed = /^\/(\S*)$/.exec(text);
+  const matches =
+    typed && skills
+      ? skills.filter((option) =>
+          option.name.toLowerCase().includes(typed[1].toLowerCase()),
+        )
+      : [];
+  const picking = matches.length > 0;
+
+  function choose(option: Skill) {
+    setSkill(option);
+    setText("");
+    setHighlighted(0);
+    input.current?.focus();
+  }
 
   // The box grows with the text up to max-h, so a long question is readable
   // without a scrollbar or a resize handle inside the surface.
@@ -64,11 +90,39 @@ export function Composer({
     if ((!trimmed && attachments.length === 0) || disabled || uploading > 0) return;
     setText("");
     setAttachments([]);
+    setSkill(null);
     if (input.current) input.current.style.height = "auto";
-    onSend(trimmed, attachments);
+    onSend(trimmed, attachments, skill?.name ?? null);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // While the picker is open the arrows and Enter belong to it, so a skill
+    // can be chosen without leaving the keyboard.
+    if (picking) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : matches.length - 1;
+        setHighlighted((current) => (current + step) % matches.length);
+        return;
+      }
+      if (event.key === "Enter" || event.key === "Tab") {
+        event.preventDefault();
+        choose(matches[Math.min(highlighted, matches.length - 1)]);
+        return;
+      }
+      if (event.key === "Escape") {
+        setText("");
+        return;
+      }
+    }
+
+    // Backspace on an empty box takes the skill off, the way it takes off a
+    // chip in a tag field.
+    if (event.key === "Backspace" && !text && skill) {
+      setSkill(null);
+      return;
+    }
+
     // Enter sends, shift+Enter adds a line, as in most chat apps.
     if (event.key === "Enter" && !event.shiftKey) submit(event);
   }
@@ -77,8 +131,62 @@ export function Composer({
   const empty = !text.trim() && attachments.length === 0;
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2">
+    <form onSubmit={submit} className="relative flex flex-col gap-2">
+      {picking && (
+        <ul
+          role="listbox"
+          aria-label="Skills"
+          className="absolute bottom-full left-0 z-10 mb-2 w-full overflow-hidden rounded-2xl border border-black/10 bg-white py-1 shadow-[0_8px_30px_-8px_rgba(0,0,0,0.25)] dark:border-white/15 dark:bg-zinc-950 dark:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.8)]"
+        >
+          {matches.map((option, index) => (
+            <li key={option.id}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={index === highlighted}
+                onMouseEnter={() => setHighlighted(index)}
+                // mousedown, not click: the textarea loses focus first
+                // otherwise and the picker closes before the click lands.
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  choose(option);
+                }}
+                className={`flex w-full flex-col items-start gap-0.5 px-3.5 py-2 text-left ${
+                  index === highlighted ? "bg-black/5 dark:bg-white/10" : ""
+                }`}
+              >
+                <span className="text-sm font-medium text-black dark:text-zinc-50">
+                  {option.name}
+                </span>
+                <span className="line-clamp-1 text-xs text-zinc-500 dark:text-zinc-400">
+                  {option.description}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
       <div className="rounded-3xl border border-black/10 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_-12px_rgba(0,0,0,0.12)] transition-colors focus-within:border-black/25 dark:border-white/15 dark:bg-zinc-950 dark:shadow-none dark:focus-within:border-white/30">
+        {skill && (
+          <div className="px-3 pt-3">
+            <span className="flex w-fit items-center gap-1.5 rounded-full bg-black/5 py-1.5 pr-1.5 pl-3 text-xs dark:bg-white/10">
+              <Sparkles aria-hidden className="size-3.5 shrink-0" />
+              {skill.name}
+              <button
+                type="button"
+                aria-label={`Do not use the ${skill.name} skill`}
+                onClick={() => setSkill(null)}
+                className="grid size-5 place-items-center rounded-full text-zinc-500 transition-colors hover:bg-black/10 hover:text-black dark:text-zinc-400 dark:hover:bg-white/15 dark:hover:text-zinc-50"
+              >
+                <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </span>
+          </div>
+        )}
+
         {(attachments.length > 0 || uploading > 0) && (
           <div className="flex flex-wrap gap-2 px-3 pt-3">
             {attachments.map((attachment) => (
@@ -124,7 +232,7 @@ export function Composer({
             fit();
           }}
           onKeyDown={onKeyDown}
-          placeholder="Ask anything, or attach a document"
+          placeholder="Ask anything, or / for a skill"
           className="max-h-48 w-full resize-none bg-transparent px-4.5 pt-4 pb-1 text-[0.9375rem] leading-6 text-black outline-none placeholder:text-zinc-400 dark:text-zinc-50 dark:placeholder:text-zinc-500"
         />
 
