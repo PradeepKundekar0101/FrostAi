@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Suspense } from "react";
-import { ConversationList } from "@/components/conversation-list";
+import { ConversationList, NavLink } from "@/components/conversation-list";
 import { createClient } from "@/lib/supabase/client";
 
 export default function ChatLayout({ children }: LayoutProps<"/">) {
@@ -29,8 +29,14 @@ export default function ChatLayout({ children }: LayoutProps<"/">) {
           </Link>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-2 pb-2">
+        <nav className="px-2">
           {/* The active link needs the URL, which a prerender does not have. */}
+          <Suspense fallback={null}>
+            <NavLink href="/library">Library</NavLink>
+          </Suspense>
+        </nav>
+
+        <nav className="flex-1 overflow-y-auto px-2 pb-2">
           <Suspense fallback={null}>
             <ConversationList />
           </Suspense>
