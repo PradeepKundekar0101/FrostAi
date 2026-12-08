@@ -9,6 +9,7 @@ A FastAPI backend with two Next.js front ends.
 | `api/`     | FastAPI service, managed with uv            |
 | `landing/` | Public landing site, Next.js + TanStack Query |
 | `app/`     | Product app, Next.js + TanStack Query        |
+| `supabase/` | SQL to run once on the Supabase project     |
 
 Each directory is a self-contained project with its own dependencies.
 There is no workspace tooling, so install and run them separately.
@@ -73,6 +74,9 @@ Copy the example env files and fill in your project's values:
 cp app/.env.example app/.env.local && cp api/.env.example api/.env && cp landing/.env.example landing/.env.local
 ```
 
+The API also needs `ANTHROPIC_API_KEY` for the chat endpoint.
+Everything else keeps working without it; `/chat` answers `503` until it is set.
+
 The publishable key is safe to expose in the browser.
 Row-level security, not secrecy, is what keeps your data private.
 
@@ -113,6 +117,30 @@ It only delivers to addresses on the project's team and is rate limited to a han
 Configure your own SMTP before letting real users sign up.
 
 When you deploy, add the production origin to the redirect allow list and update the Site URL.
+
+## Chat
+
+`app/` is a chat client: a sidebar of past conversations, and a thread you can keep talking in.
+
+Conversations and messages live in two Supabase tables.
+Run `supabase/schema.sql` once in the project's SQL editor to create them.
+It also sets up row-level security, which is the only thing scoping rows to their owner:
+the browser reads and writes those tables directly through `supabase-js`, with no backend route in between.
+
+The backend owns one thing, in `api/main.py`:
+`POST /chat` takes a transcript and streams Claude's reply back as plain text.
+It stores nothing.
+The browser writes the user's message before the request and the assistant's message after the stream ends.
+
+Replies are driven by a single rule in `app/src/app/(chat)/c/[id]/conversation.tsx`:
+if the last stored message in a conversation is the user's, it still needs an answer.
+So sending a message is just an insert, and a reply cut short by a reload or a closed tab resumes on the next visit.
+
+Replies render as Markdown through `react-markdown`, styled by the `.markdown` rules in `app/src/app/globals.css`.
+Raw HTML is not rendered, which is `react-markdown`'s default and what keeps model output from injecting markup.
+Your own messages are shown exactly as typed.
+
+One deliberate omission: there is no way to rename or delete a conversation yet.
 
 ## Notes
 
