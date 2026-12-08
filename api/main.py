@@ -5,12 +5,13 @@ from typing import Annotated, Any, Literal
 
 import anthropic
 import jwt
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
 import attachments
+import retrieval
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 if not SUPABASE_URL:
@@ -122,6 +123,12 @@ class UploadRequest(BaseModel):
     content_type: str = Field(min_length=1, max_length=200)
 
 
+class IndexRequest(BaseModel):
+    key: str = Field(max_length=500)
+    name: str = Field(max_length=300)
+    mime: str = Field(max_length=200)
+
+
 @lru_cache
 def anthropic_client() -> anthropic.AsyncAnthropic:
     return anthropic.AsyncAnthropic()
@@ -131,6 +138,26 @@ def anthropic_client() -> anthropic.AsyncAnthropic:
 def create_upload(body: UploadRequest, user: CurrentUser):
     """A presigned form the browser posts a file to, without it passing here."""
     return attachments.presign_upload(user["sub"], body.filename, body.content_type)
+
+
+@app.post("/documents", status_code=status.HTTP_202_ACCEPTED)
+def index_document(body: IndexRequest, user: CurrentUser, background: BackgroundTasks):
+    """Make an uploaded file searchable from the user's later conversations.
+
+    Returns as soon as the work is queued. Nothing in the UI waits on it: a
+    file attached to the current chat is sent whole regardless, and indexing
+    only matters for the chats that come after.
+    """
+    if not attachments.owned_by(body.key, user["sub"]):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Not your file."
+        )
+    if not retrieval.enabled():
+        return {"queued": False, "reason": "Retrieval is not configured."}
+    background.add_task(
+        retrieval.index, user["sub"], body.key, body.name, body.mime
+    )
+    return {"queued": True}
 
 
 @app.get("/uploads/download")
@@ -187,6 +214,25 @@ def build_messages(
     return built
 
 
+def retrieval_context(
+    messages: list[ChatMessage], user_id: str
+) -> dict[str, str] | None:
+    """Passages from the user's other documents, for the question just asked.
+
+    Files attached to this conversation are excluded: they are already being
+    sent whole, and a retrieved fragment of one would only be a worse copy.
+    """
+    last = messages[-1]
+    if last.role != "user" or not last.content.strip():
+        return None
+
+    attached = tuple(
+        attachment.key for message in messages for attachment in message.attachments
+    )
+    passages = retrieval.search(user_id, last.content, attached)
+    return retrieval.context_block(passages) if passages else None
+
+
 @app.post("/chat")
 async def chat(body: ChatRequest, user: CurrentUser) -> StreamingResponse:
     """Stream Claude's reply to a transcript as plain text.
@@ -211,6 +257,16 @@ async def chat(body: ChatRequest, user: CurrentUser) -> StreamingResponse:
     # Reading attachments happens before the response starts, so a missing or
     # forbidden file is a real status code rather than text inside a 200.
     model_messages = await asyncio.to_thread(build_messages, body.messages, user["sub"])
+
+    # Best-effort: a vector store that is down or a rejected Voyage key should
+    # cost the user a less well-informed answer, not the answer. It goes into
+    # the last message so the cached prefix in front of it stays byte-identical.
+    try:
+        context = await asyncio.to_thread(retrieval_context, body.messages, user["sub"])
+    except Exception:
+        context = None
+    if context:
+        model_messages[-1]["content"].insert(0, context)
 
     async def tokens():
         try:

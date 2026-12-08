@@ -144,7 +144,17 @@ export async function uploadFile(file: File): Promise<Attachment> {
     );
   }
 
-  return { key, name: file.name, mime, size: file.size };
+  // Queue it for the search index. Nothing waits on this: the file is sent
+  // whole to the model in this conversation either way, and indexing only
+  // changes what the conversations after this one can find.
+  const attachment = { key, name: file.name, mime, size: file.size };
+  fetch("/api/documents", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(await authHeader()) },
+    body: JSON.stringify({ key, name: file.name, mime }),
+  }).catch(() => {});
+
+  return attachment;
 }
 
 export async function downloadUrl(key: string): Promise<string> {

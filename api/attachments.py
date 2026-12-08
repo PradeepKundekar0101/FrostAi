@@ -142,6 +142,36 @@ def _sheet_to_csv(data: bytes) -> str:
     return out.getvalue()
 
 
+def _pdf_to_text(data: bytes) -> str:
+    from pypdf import PdfReader
+
+    reader = PdfReader(io.BytesIO(data))
+    return "\n\n".join(page.extract_text() or "" for page in reader.pages)
+
+
+def text_for_index(name: str, mime: str, data: bytes) -> str | None:
+    """The plain text of a file, or None when there is nothing to search.
+
+    Separate from blocks_for because the model and the index want different
+    things from the same bytes: Claude reads a PDF natively, while the index
+    needs characters it can chunk and embed. A scanned PDF yields nothing here
+    and is simply not searchable until something transcribes it.
+    """
+    if mime in IMAGE_TYPES or mime.startswith(("audio/", "video/")):
+        return None
+
+    try:
+        if mime == "application/pdf":
+            return _pdf_to_text(data)
+        if mime in SHEET_TYPES:
+            return _sheet_to_csv(data)
+        return data.decode("utf-8")
+    except Exception:
+        # A file the model cannot read is not an error worth failing an upload
+        # over; it just does not end up in the index.
+        return None
+
+
 def blocks_for(name: str, mime: str, data: bytes) -> list[dict[str, Any]]:
     """The content blocks that show one uploaded file to the model.
 
