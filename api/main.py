@@ -97,6 +97,43 @@ SYSTEM = (
     "Use Markdown for code and lists."
 )
 
+# Whether to search is the model's decision, made as part of a reply it is
+# already generating: on the questions that need no documents it simply does
+# not call this, which costs nothing, where a search run on every message costs
+# about a second. Writing the query is part of the same decision, and that is
+# the half a classifier cannot do - "and how often?" only becomes a searchable
+# query once the conversation is read.
+SEARCH_TOOL = {
+    "name": "search_documents",
+    "description": (
+        "Search the documents this user has uploaded but has not attached to "
+        "this conversation: their own runbooks, logs, spreadsheets, notes and "
+        "reports. Use it whenever answering might depend on their files rather "
+        "than on general knowledge, and say which file an answer came from. "
+        "Write the query as the words you would expect to find in the "
+        "document, not as the user phrased it: resolve pronouns and follow-ups "
+        "against the conversation first, so \"and how often?\" becomes the "
+        "subject it refers to."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "query": {
+                "type": "string",
+                "description": "What to look for, in the document's own words.",
+            }
+        },
+        "required": ["query"],
+        "additionalProperties": False,
+    },
+    # The input goes straight into a search, so it should arrive schema-valid.
+    "strict": True,
+}
+
+# One search is the expected case; the cap is here so a model that keeps
+# rephrasing cannot bill the user for an unbounded number of them.
+MAX_TOOL_TURNS = 3
+
 
 class Attachment(BaseModel):
     key: str = Field(max_length=500)
@@ -214,23 +251,14 @@ def build_messages(
     return built
 
 
-def retrieval_context(
-    messages: list[ChatMessage], user_id: str
-) -> dict[str, str] | None:
-    """Passages from the user's other documents, for the question just asked.
+def run_search(user_id: str, query: str, attached: tuple[str, ...]) -> str:
+    """The search tool's result.
 
     Files attached to this conversation are excluded: they are already being
     sent whole, and a retrieved fragment of one would only be a worse copy.
+    Blocking; call it off the event loop.
     """
-    last = messages[-1]
-    if last.role != "user" or not last.content.strip():
-        return None
-
-    attached = tuple(
-        attachment.key for message in messages for attachment in message.attachments
-    )
-    passages = retrieval.search(user_id, last.content, attached)
-    return retrieval.context_block(passages) if passages else None
+    return retrieval.passages_as_text(retrieval.search(user_id, query, attached))
 
 
 @app.post("/chat")
@@ -258,35 +286,71 @@ async def chat(body: ChatRequest, user: CurrentUser) -> StreamingResponse:
     # forbidden file is a real status code rather than text inside a 200.
     model_messages = await asyncio.to_thread(build_messages, body.messages, user["sub"])
 
-    # Best-effort: a vector store that is down or a rejected Voyage key should
-    # cost the user a less well-informed answer, not the answer. It goes into
-    # the last message so the cached prefix in front of it stays byte-identical.
+    attached = tuple(
+        attachment.key
+        for message in body.messages
+        for attachment in message.attachments
+    )
+
+    # The gate in front of the model's own judgement: somebody with nothing
+    # indexed is not offered the tool, so they never spend a turn on it. A
+    # store that is down simply means no tool, not no answer.
     try:
-        context = await asyncio.to_thread(retrieval_context, body.messages, user["sub"])
+        offer_search = await asyncio.to_thread(retrieval.has_documents, user["sub"])
     except Exception:
-        context = None
-    if context:
-        model_messages[-1]["content"].insert(0, context)
+        offer_search = False
 
     async def tokens():
+        conversation: list[Any] = list(model_messages)
         try:
-            async with anthropic_client().beta.messages.stream(
-                model=body.model,
-                max_tokens=16_000,
-                system=SYSTEM,
-                # Documents are re-sent every turn; at cache-read prices that
-                # costs a twentieth of sending them fresh each time.
-                cache_control={"type": "ephemeral"},
-                # Chat answers do not need deep reasoning; thinking is always on
-                # for this model, so effort is the only dial.
-                output_config={"effort": "low"},
-                # A safety decline is retried on another model inside the call.
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
-                messages=model_messages,
-            ) as stream:
-                async for text in stream.text_stream:
-                    yield text
+            for _ in range(MAX_TOOL_TURNS):
+                async with anthropic_client().beta.messages.stream(
+                    model=body.model,
+                    max_tokens=16_000,
+                    system=SYSTEM,
+                    # Documents are re-sent every turn; at cache-read prices
+                    # that costs a twentieth of sending them fresh each time.
+                    cache_control={"type": "ephemeral"},
+                    # Chat answers do not need deep reasoning; thinking is
+                    # always on for this model, so effort is the only dial.
+                    output_config={"effort": "low"},
+                    # A safety decline is retried on another model inside the call.
+                    betas=["server-side-fallback-2026-07-01"],
+                    fallbacks="default",
+                    messages=conversation,
+                    **({"tools": [SEARCH_TOOL]} if offer_search else {}),
+                ) as stream:
+                    async for text in stream.text_stream:
+                        yield text
+                    reply = await stream.get_final_message()
+
+                searches = [
+                    block for block in reply.content if block.type == "tool_use"
+                ]
+                if not searches:
+                    return
+
+                conversation.append({"role": "assistant", "content": reply.content})
+                # Every result goes back in one user message: splitting them
+                # teaches the model to stop asking for more than one at a time.
+                conversation.append(
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "tool_result",
+                                "tool_use_id": search.id,
+                                "content": await asyncio.to_thread(
+                                    run_search,
+                                    user["sub"],
+                                    (search.input or {}).get("query", ""),
+                                    attached,
+                                ),
+                            }
+                            for search in searches
+                        ],
+                    }
+                )
         except anthropic.APIError as exc:
             # shortcut: the 200 and its first bytes are already out, so a
             # mid-stream failure can only reach the browser as text. Switch to
