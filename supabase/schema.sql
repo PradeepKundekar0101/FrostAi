@@ -8,6 +8,10 @@ create table if not exists public.conversations (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
   title text not null,
+  -- Which Claude answers in this conversation. Deliberately unconstrained:
+  -- a check constraint would need a migration every time a model ships. The
+  -- API validates it against an allowlist instead.
+  model text not null default 'claude-opus-5-5',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -18,6 +22,11 @@ create table if not exists public.messages (
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
   role text not null check (role in ('user', 'assistant')),
   content text not null,
+  -- Uploaded files, as [{key, name, mime, size}]. A column rather than its own
+  -- table: they are written and read with the message, never on their own, so a
+  -- table would add a second insert, a second policy and orphan rows for
+  -- nothing. The bytes live in object storage; `key` points at them.
+  attachments jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
 );
 
