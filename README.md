@@ -177,14 +177,51 @@ Any S3-compatible server works, which is the point of keeping the client plain b
 To move to real S3, drop `S3_ENDPOINT_URL`, set `S3_REGION`, and let an IAM role supply the credentials.
 No code changes.
 
-### Why there is no retrieval
+### Retrieval
 
-Uploaded documents are sent to the model whole, with prompt caching, rather than chunked into a vector store.
-A conversation's attachments are far smaller than a 1M-token context, and retrieval would lose exactly what people ask for: summarising a whole document, comparing two sections, noticing what is missing.
-Cache reads cost a twentieth of fresh input, so re-sending a document each turn is cheap.
+Two paths reach the model, and which one applies depends on whether you attached the file to the conversation you are in.
 
-Revisit that when a conversation's attachments stop fitting, when users want to search across documents they did not attach, or when transcripts of long audio arrive.
-`build_messages` in `api/main.py` is the one place that would change.
+A file attached to the current message is sent **whole**, as described above.
+That is the precise path: no chunk boundaries, no retrieval step that can miss, and it answers the questions retrieval is worst at, like summarising a document or noticing what is absent from it.
+
+Everything you have ever uploaded is also **searchable** from any later conversation, which is what retrieval is for.
+Ask a question with no attachment and the API searches your documents, and passes whatever answers the question to the model as context.
+
+The pipeline is in `api/retrieval.py`:
+
+1. **Chunk.** Paragraph-aware windows of ~1500 characters with 200 characters of overlap, so a sentence on a boundary stays whole in one of the two.
+2. **Embed.** Voyage `voyage-4`, 1024 dimensions. Anthropic has no embeddings endpoint, and Voyage is the provider its [own docs](https://platform.claude.com/docs/en/build-with-claude/embeddings) point to.
+3. **Store.** One Qdrant collection holding a dense vector and a BM25 sparse vector per chunk.
+4. **Search.** Both retrievers run at once and Qdrant fuses them with Reciprocal Rank Fusion.
+5. **Rerank.** Voyage `rerank-2.5` reads the question and the surviving chunks together and orders them properly.
+6. **Filter.** Anything the reranker scores below `MIN_RELEVANCE` is dropped, so asking "hi" pulls in nothing.
+
+Hybrid search is there because the two retrievers fail differently.
+BM25 finds the exact token - an error code, a part number, a worker name - that an embedding blurs into its neighbourhood.
+Dense search finds the paragraph that answers the question in words the question never used.
+RRF merges them by rank rather than score, so a cosine similarity of 0.7 and a BM25 score of 12.4 never have to be put on the same scale.
+
+Qdrant computes the BM25 vectors itself, which needs server 1.15.3 or later.
+There is no second search engine to run and no sparse-embedding model to serve.
+The sparse config carries `modifier=IDF`, and that is what makes it BM25 rather than raw term frequency: without it a common word weighs as much as a rare identifier.
+
+**Tenancy.** Every point carries a `user_id` and every query filters on it, with `is_tenant=True` on the payload index so Qdrant stores each owner's chunks together.
+That filter is built in exactly one function, `search`, because it is the whole boundary between one customer's documents and another's.
+
+**Indexing** happens in the background, triggered by `POST /documents` after an upload finishes.
+Nothing in the UI waits for it, because a file attached to the conversation you are in is sent whole regardless; indexing only changes what later conversations can find.
+Images, audio and video are not indexed - there is no text in them to embed.
+A scanned PDF yields nothing either, and stays unsearchable until something transcribes it.
+
+**Retrieval is optional.** With `QDRANT_URL` or `VOYAGE_API_KEY` unset, `enabled()` is false and the chat runs on attachments alone, exactly as it did before any of this existed.
+A vector store that is down costs you a less well-informed answer, not the answer: the call is wrapped and failures fall through.
+
+Start Qdrant locally from the repo root with `docker compose up -d`, or point `QDRANT_URL` at a Qdrant Cloud cluster.
+The dashboard is at <http://localhost:6333/dashboard>.
+
+Two things worth knowing before trusting it.
+There is no eval set yet, so "did the reranker help?" and "does hybrid beat dense alone on these documents?" are currently unanswered; Qdrant's own benchmarks show fusion losing to dense-only on some datasets, so this is worth measuring rather than assuming.
+And deleting a document from object storage does not remove its chunks, because nothing deletes documents yet.
 
 ## Notes
 

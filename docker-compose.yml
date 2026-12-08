@@ -21,8 +21,21 @@ services:
     volumes:
       - minio-data:/data
 
+  # Vector store for document retrieval. Holds a dense vector per chunk and a
+  # BM25 sparse vector beside it, so one query can run both searches and fuse
+  # them server side. BM25 is computed by Qdrant itself, which needs 1.15.3 or
+  # later.
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "6333:6333"   # REST API and dashboard, http://localhost:6333/dashboard
+      - "6334:6334"   # gRPC
+    volumes:
+      - qdrant-data:/qdrant/storage
+
 volumes:
   minio-data:
+  qdrant-data:
 
 # No bucket-creating sidecar: the API creates the bucket itself when
 # S3_ENDPOINT_URL is set. See api/attachments.py.
