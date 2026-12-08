@@ -4,21 +4,26 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Composer } from "@/components/composer";
-import { startConversation } from "@/lib/chat";
+import {
+  DEFAULT_MODEL,
+  startConversation,
+  type Attachment,
+} from "@/lib/chat";
 
 export default function NewChatPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const [model, setModel] = useState<string>(DEFAULT_MODEL);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // The reply is not started here: the conversation page streams one whenever
   // the last stored message is still unanswered, which also covers a reload.
-  async function send(text: string) {
+  async function send(text: string, attachments: Attachment[]) {
     setPending(true);
     setError(null);
     try {
-      const id = await startConversation(text);
+      const id = await startConversation(text, model, attachments);
       queryClient.invalidateQueries({ queryKey: ["conversations"] });
       router.push(`/c/${id}`);
     } catch (cause) {
@@ -37,7 +42,12 @@ export default function NewChatPage() {
           What would you like to know?
         </p>
       </div>
-      <Composer onSend={send} disabled={pending} />
+      <Composer
+        onSend={send}
+        disabled={pending}
+        model={model}
+        onModelChange={setModel}
+      />
       {error && (
         <p className="text-center text-sm text-red-600 dark:text-red-400">
           {error}

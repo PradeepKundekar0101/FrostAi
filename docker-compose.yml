@@ -1,0 +1,28 @@
+# Local object storage. MinIO speaks the S3 API, so the code that talks to it
+# here is the code that talks to S3 in production: only S3_ENDPOINT_URL and
+# where the credentials come from change.
+#
+# The image is Chainguard's rather than minio/minio: MinIO's own images left
+# Docker Hub and quay.io now wants a login for them. Any S3-compatible server
+# works, which is the point of keeping the client plain boto3.
+services:
+  minio:
+    image: chainguard/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+      # The browser uploads straight to MinIO with a presigned form, so the
+      # server has to accept cross-origin posts from the app's origin.
+      MINIO_API_CORS_ALLOW_ORIGIN: "http://localhost:3001"
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # web console, http://localhost:9001
+    volumes:
+      - minio-data:/data
+
+volumes:
+  minio-data:
+
+# No bucket-creating sidecar: the API creates the bucket itself when
+# S3_ENDPOINT_URL is set. See api/attachments.py.

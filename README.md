@@ -10,6 +10,7 @@ A FastAPI backend with two Next.js front ends.
 | `landing/` | Public landing site, Next.js + TanStack Query |
 | `app/`     | Product app, Next.js + TanStack Query        |
 | `supabase/` | SQL to run once on the Supabase project     |
+| `docker-compose.yml` | MinIO, the local stand-in for S3       |
 
 Each directory is a self-contained project with its own dependencies.
 There is no workspace tooling, so install and run them separately.
@@ -141,6 +142,49 @@ Raw HTML is not rendered, which is `react-markdown`'s default and what keeps mod
 Your own messages are shown exactly as typed.
 
 One deliberate omission: there is no way to rename or delete a conversation yet.
+
+### Models
+
+The picker in the composer chooses between Opus 5.5, Sonnet 5.5 and Haiku 5.5.
+The choice is stored on the conversation, so each thread keeps the model it was started with until you change it.
+`api/main.py` validates the id against an allowlist, because it goes straight into a billed API call.
+
+### Uploads
+
+Files go from the browser to object storage directly, using a presigned form the API signs.
+The bytes never pass through FastAPI, and the form carries a content-length condition, which is the only way to cap the size of an upload the server never sees.
+
+Every object key is `u/<user-id>/<uuid>/<filename>`, so the key carries its owner.
+That is what authorizes a later request: the API compares the prefix with the caller's token and needs no database lookup.
+Attachments are stored as JSON on the message row rather than in their own table, since they are always written and read together with the message.
+
+What the model is shown depends on the type: images and PDFs go in natively, spreadsheets are converted to CSV, and anything that decodes as UTF-8 goes in as text.
+Audio and video are stored and shown in the thread, but Claude cannot read either, so they go in as a note saying so.
+Transcription would be the way to change that.
+
+Start MinIO from the repo root:
+
+```bash
+docker compose up -d
+```
+
+The console is at <http://localhost:9001>, with `minioadmin` / `minioadmin`.
+The API creates the bucket on first upload, but only when `S3_ENDPOINT_URL` is set: a production bucket belongs to whoever owns the infrastructure, and those credentials should not be able to create one.
+
+The image is Chainguard's rather than `minio/minio`, because MinIO's own images left Docker Hub and quay.io now wants a login for them.
+Any S3-compatible server works, which is the point of keeping the client plain boto3.
+
+To move to real S3, drop `S3_ENDPOINT_URL`, set `S3_REGION`, and let an IAM role supply the credentials.
+No code changes.
+
+### Why there is no retrieval
+
+Uploaded documents are sent to the model whole, with prompt caching, rather than chunked into a vector store.
+A conversation's attachments are far smaller than a 1M-token context, and retrieval would lose exactly what people ask for: summarising a whole document, comparing two sections, noticing what is missing.
+Cache reads cost a twentieth of fresh input, so re-sending a document each turn is cheap.
+
+Revisit that when a conversation's attachments stop fitting, when users want to search across documents they did not attach, or when transcripts of long audio arrive.
+`build_messages` in `api/main.py` is the one place that would change.
 
 ## Notes
 
