@@ -9,6 +9,11 @@ export type Attachment = {
   size: number;
 };
 
+/** An uploaded file, as the library lists it. */
+export type Document = Attachment & {
+  created_at: string;
+};
+
 export type Conversation = {
   id: string;
   title: string;
@@ -108,6 +113,15 @@ export async function startConversation(
   return data.id;
 }
 
+export async function listDocuments(): Promise<Document[]> {
+  const { data, error } = await createClient()
+    .from("documents")
+    .select("key, name, mime, size, created_at")
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
 async function authHeader(): Promise<Record<string, string>> {
   const {
     data: { session },
@@ -144,10 +158,16 @@ export async function uploadFile(file: File): Promise<Attachment> {
     );
   }
 
+  const attachment = { key, name: file.name, mime, size: file.size };
+
+  // Record it before indexing: the library lists what the user owns, and a
+  // file that is in the bucket but in no table is one they cannot find again.
+  const { error } = await createClient().from("documents").insert(attachment);
+  if (error) throw new Error(error.message);
+
   // Queue it for the search index. Nothing waits on this: the file is sent
   // whole to the model in this conversation either way, and indexing only
   // changes what the conversations after this one can find.
-  const attachment = { key, name: file.name, mime, size: file.size };
   fetch("/api/documents", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(await authHeader()) },
