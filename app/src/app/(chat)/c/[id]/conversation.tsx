@@ -6,8 +6,18 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
+import { AttachmentView } from "@/components/attachment";
 import { Composer } from "@/components/composer";
-import { addMessage, listMessages, streamReply, type Message } from "@/lib/chat";
+import {
+  addMessage,
+  DEFAULT_MODEL,
+  getConversation,
+  listMessages,
+  setModel,
+  streamReply,
+  type Attachment,
+  type Message,
+} from "@/lib/chat";
 
 export function Conversation() {
   const { id } = useParams<{ id: string }>();
@@ -22,6 +32,12 @@ export function Conversation() {
     queryFn: () => listMessages(id),
   });
 
+  const { data: conversation } = useQuery({
+    queryKey: ["conversation", id],
+    queryFn: () => getConversation(id),
+  });
+  const model = conversation?.model ?? DEFAULT_MODEL;
+
   // One rule drives every reply: if the last stored message is the user's, it
   // still needs answering. Sending a message is therefore just an insert, and
   // a reply interrupted by a reload or a tab close resumes on the next visit.
@@ -35,7 +51,12 @@ export function Conversation() {
     setError(null);
 
     streamReply(
-      messages.map(({ role, content }) => ({ role, content })),
+      messages.map(({ role, content, attachments }) => ({
+        role,
+        content,
+        attachments,
+      })),
+      model,
       setStreamed,
     )
       .then(async (reply) => {
@@ -48,20 +69,25 @@ export function Conversation() {
         setStreamed(null);
         setError(cause.message);
       });
-  }, [messages, id, queryClient]);
+  }, [messages, model, id, queryClient]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
   }, [messages, streamed]);
 
-  async function send(text: string) {
+  async function send(text: string, attachments: Attachment[]) {
     setError(null);
     try {
-      await addMessage(id, "user", text);
+      await addMessage(id, "user", text, attachments);
       await queryClient.invalidateQueries({ queryKey: ["messages", id] });
     } catch (cause) {
       setError((cause as Error).message);
     }
+  }
+
+  async function changeModel(next: string) {
+    await setModel(id, next);
+    queryClient.invalidateQueries({ queryKey: ["conversation", id] });
   }
 
   const waiting = streamed !== null;
@@ -81,6 +107,7 @@ export function Conversation() {
               role="assistant"
               content={streamed || "…"}
               id="streaming"
+              attachments={[]}
             />
           )}
           {error && (
@@ -92,17 +119,34 @@ export function Conversation() {
 
       <div className="border-t border-black/10 dark:border-white/15">
         <div className="mx-auto w-full max-w-3xl p-4">
-          <Composer onSend={send} disabled={waiting} />
+          <Composer
+            onSend={send}
+            disabled={waiting}
+            model={model}
+            onModelChange={changeModel}
+          />
         </div>
       </div>
     </>
   );
 }
 
-function Bubble({ role, content }: Message) {
+function Bubble({ role, content, attachments }: Message) {
   const user = role === "user";
   return (
-    <div className={user ? "flex justify-end" : "flex justify-start"}>
+    <div
+      className={`flex flex-col gap-2 ${user ? "items-end" : "items-start"}`}
+    >
+      {attachments?.length > 0 && (
+        <div
+          className={`flex max-w-[85%] flex-wrap gap-2 ${user ? "justify-end" : ""}`}
+        >
+          {attachments.map((attachment) => (
+            <AttachmentView key={attachment.key} attachment={attachment} />
+          ))}
+        </div>
+      )}
+      {content.trim().length > 0 && (
       <div
         className={`max-w-[85%] rounded-xl px-4 py-2.5 text-sm ${
           user
@@ -114,9 +158,12 @@ function Bubble({ role, content }: Message) {
         {user ? (
           content
         ) : (
-          <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{content}</ReactMarkdown>
+          <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>
+            {content}
+          </ReactMarkdown>
         )}
       </div>
+      )}
     </div>
   );
 }

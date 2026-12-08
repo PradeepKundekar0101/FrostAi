@@ -1,3 +1,4 @@
+import asyncio
 import os
 from functools import lru_cache
 from typing import Annotated, Any, Literal
@@ -8,6 +9,8 @@ from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
+
+import attachments
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 if not SUPABASE_URL:
@@ -82,7 +85,11 @@ def me(user: CurrentUser):
     }
 
 
-MODEL = "claude-opus-5-5"
+# The models a caller may pick. An allowlist, not a free-form string: the
+# model id goes straight into a billed API call.
+MODELS = {"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"}
+DEFAULT_MODEL = "claude-opus-5-5"
+
 SYSTEM = (
     "You are frostai, a helpful assistant in a chat app. "
     "Answer directly and keep it as short as the question allows. "
@@ -90,20 +97,94 @@ SYSTEM = (
 )
 
 
+class Attachment(BaseModel):
+    key: str = Field(max_length=500)
+    name: str = Field(max_length=300)
+    mime: str = Field(max_length=200)
+
+
 class ChatMessage(BaseModel):
     role: Literal["user", "assistant"]
-    content: str = Field(min_length=1, max_length=50_000)
+    # May be empty when the message is only files.
+    content: str = Field(default="", max_length=50_000)
+    attachments: list[Attachment] = Field(default_factory=list, max_length=10)
 
 
 class ChatRequest(BaseModel):
     # The browser owns the transcript, so these are the caps that keep one
     # request from running up an unbounded bill.
     messages: list[ChatMessage] = Field(min_length=1, max_length=100)
+    model: str = DEFAULT_MODEL
+
+
+class UploadRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=300)
+    content_type: str = Field(min_length=1, max_length=200)
 
 
 @lru_cache
 def anthropic_client() -> anthropic.AsyncAnthropic:
     return anthropic.AsyncAnthropic()
+
+
+@app.post("/uploads")
+def create_upload(body: UploadRequest, user: CurrentUser):
+    """A presigned form the browser posts a file to, without it passing here."""
+    return attachments.presign_upload(user["sub"], body.filename, body.content_type)
+
+
+@app.get("/uploads/download")
+def download_url(key: str, user: CurrentUser):
+    if not attachments.owned_by(key, user["sub"]):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Not your file."
+        )
+    return {"url": attachments.presign_download(key)}
+
+
+def build_messages(
+    messages: list[ChatMessage], user_id: str
+) -> list[dict[str, Any]]:
+    """Turn the transcript into Anthropic content blocks, files included.
+
+    Blocking: it reads every attachment out of object storage. Call it off the
+    event loop.
+    """
+    total_bytes = 0
+    built: list[dict[str, Any]] = []
+
+    for message in messages:
+        blocks: list[dict[str, Any]] = []
+        for attachment in message.attachments:
+            # The key carries its owner, so this needs no database lookup.
+            if not attachments.owned_by(attachment.key, user_id):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="That attachment is not yours.",
+                )
+            data = attachments.fetch(attachment.key)
+            total_bytes += len(data)
+            if total_bytes > attachments.MAX_REQUEST_BYTES:
+                raise HTTPException(
+                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                    detail="Those attachments are too large to send together.",
+                )
+            blocks += attachments.blocks_for(
+                attachment.name, attachment.mime, data
+            )
+
+        # Files first, then the question about them: Anthropic's own guidance
+        # for documents, and it reads better to the model.
+        if message.content.strip():
+            blocks.append({"type": "text", "text": message.content})
+        if not blocks:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="A message needs text or an attachment.",
+            )
+        built.append({"role": message.role, "content": blocks})
+
+    return built
 
 
 @app.post("/chat")
@@ -115,25 +196,38 @@ async def chat(body: ChatRequest, user: CurrentUser) -> StreamingResponse:
     the signed-in user.
     """
 
+    if body.model not in MODELS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Unknown model. Pick one of: {', '.join(sorted(MODELS))}.",
+        )
+
     if not ANTHROPIC_API_KEY:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="ANTHROPIC_API_KEY is not set. See api/.env.example.",
         )
 
+    # Reading attachments happens before the response starts, so a missing or
+    # forbidden file is a real status code rather than text inside a 200.
+    model_messages = await asyncio.to_thread(build_messages, body.messages, user["sub"])
+
     async def tokens():
         try:
             async with anthropic_client().beta.messages.stream(
-                model=MODEL,
+                model=body.model,
                 max_tokens=16_000,
                 system=SYSTEM,
+                # Documents are re-sent every turn; at cache-read prices that
+                # costs a twentieth of sending them fresh each time.
+                cache_control={"type": "ephemeral"},
                 # Chat answers do not need deep reasoning; thinking is always on
                 # for this model, so effort is the only dial.
                 output_config={"effort": "low"},
                 # A safety decline is retried on another model inside the call.
                 betas=["server-side-fallback-2026-07-01"],
                 fallbacks="default",
-                messages=[message.model_dump() for message in body.messages],
+                messages=model_messages,
             ) as stream:
                 async for text in stream.text_stream:
                     yield text
