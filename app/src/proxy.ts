@@ -62,5 +62,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
   // `api` is left out: those requests are proxied to FastAPI, which does its
   // own token check and should answer with 401 JSON, not an HTML redirect.
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\.svg$).*)"],
+  matcher: [
+    "/((?!api|_next/static|_next/image|favicon.ico|apple-icon.png|.*\\.svg$).*)",
+  ],
 };
