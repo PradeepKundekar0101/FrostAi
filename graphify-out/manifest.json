@@ -1,10 +1,9 @@
 {
   ".claude/launch.json": {
-    "mtime": 1796735644.8866377,
-    "seen": 1796735737.8028631,
-    "ast_hash": "2685c45c42c0e8ce39a513bf61da9ddd",
-    "semantic_hash": "2685c45c42c0e8ce39a513bf61da9ddd",
-    "ast_empty": true
+    "mtime": 1797163889.632061,
+    "seen": 1797164005.3142898,
+    "ast_hash": "391e9dfc63853c71fe049b1ce4b94687",
+    "semantic_hash": ""
   },
   "api/attachments.py": {
     "mtime": 1796735644.8877847,
@@ -254,10 +253,10 @@
     "semantic_hash": "dfa1f5f6a7037bf39dc510f30b180002"
   },
   "landing/next.config.ts": {
-    "mtime": 1796390879.8161142,
-    "seen": 1796735357.283039,
-    "ast_hash": "59ace8843cd0f04a4328b2189aead87b",
-    "semantic_hash": "59ace8843cd0f04a4328b2189aead87b"
+    "mtime": 1797166958.8361719,
+    "seen": 1797167060.6608799,
+    "ast_hash": "924082b9b6ba970aaa37cce9cb42f334",
+    "semantic_hash": ""
   },
   "landing/package.json": {
     "mtime": 1796391048.0469267,
@@ -272,23 +271,22 @@
     "semantic_hash": "a800062e52322b626879a0760092d845"
   },
   "landing/src/app/globals.css": {
-    "mtime": 1796390879.8153346,
-    "seen": 1796735357.283088,
-    "ast_hash": "20552b4b0f91d72bbf19051b78b2aff5",
-    "semantic_hash": "20552b4b0f91d72bbf19051b78b2aff5",
-    "ast_empty": true
+    "mtime": 1797171045.143521,
+    "seen": 1797171162.715721,
+    "ast_hash": "3d457b396c24c2458cbd6614c42f625b",
+    "semantic_hash": ""
   },
   "landing/src/app/layout.tsx": {
-    "mtime": 1796391126.9897916,
-    "seen": 1796735357.283089,
-    "ast_hash": "6731f130956e0e1f578d45e8f0c0ec3e",
-    "semantic_hash": "6731f130956e0e1f578d45e8f0c0ec3e"
+    "mtime": 1797171070.6893253,
+    "seen": 1797171162.715721,
+    "ast_hash": "9feed8b24dfa81ac5e3554a3c9995137",
+    "semantic_hash": ""
   },
   "landing/src/app/page.tsx": {
-    "mtime": 1796647156.012754,
-    "seen": 1796735357.2831092,
-    "ast_hash": "dfa92d02aa2de6b067cc3b45d9b74af2",
-    "semantic_hash": "dfa92d02aa2de6b067cc3b45d9b74af2"
+    "mtime": 1797171311.429079,
+    "seen": 1797171393.708375,
+    "ast_hash": "06630c7e9d13935db77f147dcfb430dd",
+    "semantic_hash": ""
   },
   "landing/src/app/providers.tsx": {
     "mtime": 1796391101.315582,
@@ -438,6 +436,60 @@
     "mtime": 1796735644.919478,
     "seen": 1796735737.8029041,
     "ast_hash": "b5ab14d6e961450ce453d09d19990744",
+    "semantic_hash": ""
+  },
+  "DESIGN.md": {
+    "mtime": 1797167182.4492295,
+    "seen": 1797167184.299653,
+    "ast_hash": "430292422a0da3d509fa0107df37da66",
+    "semantic_hash": ""
+  },
+  "landing/public/backgrounds/meadow-bench.webp": {
+    "mtime": 1797164967.0846667,
+    "seen": 1797165072.2293708,
+    "ast_hash": "12387c29dad2405c2b166c4dfa685511",
+    "semantic_hash": ""
+  },
+  "landing/public/backgrounds/stone-arch.webp": {
+    "mtime": 1797164967.229307,
+    "seen": 1797165072.2293708,
+    "ast_hash": "9aa2c91c17266ff6b4a1a4e5ef36fac7",
+    "semantic_hash": ""
+  },
+  "landing/public/backgrounds/green-flow.webp": {
+    "mtime": 1797168296.411171,
+    "seen": 1797168436.1618829,
+    "ast_hash": "d5c2ce973535cda0b8bc42600a650aad",
+    "semantic_hash": ""
+  },
+  "landing/src/app/feature-cards.tsx": {
+    "mtime": 1797169885.6263478,
+    "seen": 1797169915.046558,
+    "ast_hash": "32556aa4c4ef22a3e88dde80d03d9364",
+    "semantic_hash": ""
+  },
+  "landing/src/app/particle-text.tsx": {
+    "mtime": 1797169569.8598394,
+    "seen": 1797169677.9517891,
+    "ast_hash": "9a675708245a6355c30817e03a95c165",
+    "semantic_hash": ""
+  },
+  "landing/src/app/step-nav.tsx": {
+    "mtime": 1797170397.6994536,
+    "seen": 1797170516.686805,
+    "ast_hash": "d0a1071a45e0258c2ffb12d1644d566f",
+    "semantic_hash": ""
+  },
+  "landing/public/backgrounds/sunset-arch.webp": {
+    "mtime": 1797170881.0828395,
+    "seen": 1797170907.31022,
+    "ast_hash": "675870a8e050df77c7395c88c9267362",
+    "semantic_hash": ""
+  },
+  "landing/src/app/ascii-veil.tsx": {
+    "mtime": 1797171363.1440337,
+    "seen": 1797171393.7083719,
+    "ast_hash": "4a150666d7b2c3613e672878dbf97147",
     "semantic_hash": ""
   },
   "app/pnpm-lock.yaml": {

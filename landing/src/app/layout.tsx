@@ -14,14 +14,16 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "frostai",
-  description: "frostai",
+  title: "frostai - the assistant that remembers",
+  description:
+    "Chat with Claude, keep your files in one library, and pick up every conversation where the last one left off.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
