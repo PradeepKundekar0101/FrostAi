@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  images: {
+    // Full-width photos are Unsplash originals; next/image builds the srcset.
+    remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com" }],
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

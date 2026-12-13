@@ -1,13 +1,19 @@
 "use client";
 
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
+import { AsciiVeil } from "@/components/ascii-veil";
+import { Snowflake } from "@/components/brand";
 import { createClient } from "@/lib/supabase/client";
 
 type Mode = "password" | "magic";
 
 const card =
-  "w-full max-w-sm rounded-xl border border-black/10 bg-white p-6 dark:border-white/15 dark:bg-zinc-950";
+  "relative w-full max-w-[400px] rounded-card bg-surface p-8 shadow-float";
+const field =
+  "rounded-control border border-line-warm bg-surface px-4 py-3 text-[15px] text-ink outline-none placeholder:text-faint focus:border-faint";
+const link = "self-start text-[14px] text-subtle underline-offset-4 transition-colors hover:text-ink hover:underline";
 
 function LoginForm() {
   const router = useRouter();
@@ -91,18 +97,22 @@ function LoginForm() {
 
   return (
     <div className={card}>
-      <h1 className="text-lg font-semibold tracking-tight text-black dark:text-zinc-50">
-        {isSignUp ? "Create an account" : "Sign in"}
-      </h1>
-      <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+      <span className="flex items-center gap-1.5 text-[20px] font-medium tracking-[-0.04em] text-ink">
+        <Snowflake className="size-5" />
         frostai
+      </span>
+      <h1 className="mt-6 text-[30px] leading-[1.1] font-normal tracking-[-0.03em] text-ink">
+        {isSignUp ? "Create an account" : "Welcome back"}
+      </h1>
+      <p className="mt-2 text-[15px] text-subtle">
+        {isSignUp ? "Start a conversation that remembers." : "Pick up where you left off."}
       </p>
 
       <button
         type="button"
         onClick={signInWithGoogle}
         disabled={pending}
-        className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg border border-black/10 px-3 py-2 text-sm font-medium text-black transition-colors hover:bg-zinc-50 disabled:opacity-50 dark:border-white/15 dark:text-zinc-50 dark:hover:bg-zinc-900"
+        className="mt-7 flex h-12 w-full items-center justify-center gap-2.5 rounded-control border border-line-warm bg-surface text-[15px] font-medium text-ink transition-colors hover:bg-surface-container disabled:opacity-50"
       >
         <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4">
           <path
@@ -126,14 +136,14 @@ function LoginForm() {
       </button>
 
       <div className="my-5 flex items-center gap-3">
-        <span className="h-px flex-1 bg-black/10 dark:bg-white/15" />
-        <span className="text-xs text-zinc-500 dark:text-zinc-400">or</span>
-        <span className="h-px flex-1 bg-black/10 dark:bg-white/15" />
+        <span className="h-px flex-1 bg-line" />
+        <span className="text-[12.5px] text-faint">or</span>
+        <span className="h-px flex-1 bg-line" />
       </div>
 
       <form onSubmit={onSubmit} className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+        <label className="flex flex-col gap-2">
+          <span className="text-[13px] font-medium text-muted">
             Email
           </span>
           <input
@@ -142,14 +152,14 @@ function LoginForm() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="rounded-lg border border-black/10 bg-white px-3 py-2 text-sm text-black outline-none placeholder:text-zinc-400 focus:border-black/30 dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-50 dark:focus:border-white/35"
+            className={field}
             placeholder="you@example.com"
           />
         </label>
 
         {mode === "password" && (
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+          <label className="flex flex-col gap-2">
+            <span className="text-[13px] font-medium text-muted">
               Password
             </span>
             <input
@@ -159,7 +169,7 @@ function LoginForm() {
               autoComplete={isSignUp ? "new-password" : "current-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="rounded-lg border border-black/10 bg-white px-3 py-2 text-sm text-black outline-none placeholder:text-zinc-400 focus:border-black/30 dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-50 dark:focus:border-white/35"
+              className={field}
               placeholder="••••••••"
             />
           </label>
@@ -168,7 +178,7 @@ function LoginForm() {
         <button
           type="submit"
           disabled={pending}
-          className="mt-1 rounded-lg bg-black px-3 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-zinc-50 dark:text-black"
+          className="btn-ink mt-2 h-12 rounded-control text-[15px] font-medium"
         >
           {pending
             ? "Working…"
@@ -181,15 +191,15 @@ function LoginForm() {
       </form>
 
       {error && (
-        <p className="mt-4 text-sm text-red-600 dark:text-red-400">{error}</p>
+        <p className="mt-4 text-[14px] text-red-600 dark:text-red-400">{error}</p>
       )}
       {notice && (
-        <p className="mt-4 text-sm text-emerald-600 dark:text-emerald-400">
+        <p className="mt-4 text-[14px] text-grass">
           {notice}
         </p>
       )}
 
-      <div className="mt-5 flex flex-col gap-1.5 text-sm">
+      <div className="mt-6 flex flex-col gap-2">
         <button
           type="button"
           onClick={() => {
@@ -197,7 +207,7 @@ function LoginForm() {
             setError(null);
             setNotice(null);
           }}
-          className="self-start text-zinc-500 underline-offset-4 hover:underline dark:text-zinc-400"
+          className={link}
         >
           {mode === "password"
             ? "Sign in with a magic link instead"
@@ -211,7 +221,7 @@ function LoginForm() {
               setError(null);
               setNotice(null);
             }}
-            className="self-start text-zinc-500 underline-offset-4 hover:underline dark:text-zinc-400"
+            className={link}
           >
             {isSignUp
               ? "Already have an account? Sign in"
@@ -225,12 +235,25 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <div className="flex flex-1 items-center justify-center bg-zinc-50 p-8 font-sans dark:bg-black">
-      {/* useSearchParams needs a boundary, otherwise the build bails out of
-          prerendering this page. */}
-      <Suspense fallback={<div className={card} />}>
-        <LoginForm />
-      </Suspense>
+    <div className="flex flex-1 bg-surface p-3 font-sans md:p-4">
+      {/* The landing page's closing photo and ASCII glow, framing the card. */}
+      <div className="relative flex flex-1 items-center justify-center overflow-hidden rounded-[36px] p-5">
+        <Image
+          src="/backgrounds/sunset-arch.webp"
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          className="object-cover object-[50%_55%]"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-black/15 to-black/35" />
+        <AsciiVeil />
+        {/* useSearchParams needs a boundary, otherwise the build bails out of
+            prerendering this page. */}
+        <Suspense fallback={<div className={card} />}>
+          <LoginForm />
+        </Suspense>
+      </div>
     </div>
   );
 }

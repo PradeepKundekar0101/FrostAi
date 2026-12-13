@@ -27,10 +27,10 @@ export function NavLink({
     <Link
       href={href}
       title={title}
-      className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ${
+      className={`flex items-center gap-2.5 rounded-chip px-3 py-2 text-[14px] transition-colors ${
         active
-          ? "bg-black/10 font-medium text-black dark:bg-white/15 dark:text-zinc-50"
-          : "text-zinc-600 hover:bg-black/5 dark:text-zinc-400 dark:hover:bg-white/10"
+          ? "bg-surface-container-high/70 font-medium text-ink"
+          : "text-muted hover:bg-surface-container hover:text-ink"
       }`}
     >
       {icon}

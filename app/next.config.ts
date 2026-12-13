@@ -10,6 +10,10 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${apiUrl}/:path*` }];
   },
+  images: {
+    // Full-width photos are Unsplash originals, as on the landing page.
+    remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com" }],
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

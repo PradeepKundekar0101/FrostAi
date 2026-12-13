@@ -20,9 +20,6 @@
   /* light-dark() and native widgets both read color-scheme, so pinning it is
      all a stored choice has to do. */
   color-scheme: light dark;
-  --background: light-dark(#ffffff, #0a0a0a);
-  --foreground: light-dark(#171717, #ededed);
-  --border: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.15));
 
   /* shadcn/ui tokens. light-dark() keeps one definition per token, so the
      stored choice on <html> drives these the same way it drives the rest. */
@@ -34,6 +31,28 @@
   --input: light-dark(oklch(0.92 0.004 286.32), oklch(1 0 0 / 15%));
   --ring: light-dark(oklch(0.705 0.015 286.067), oklch(0.552 0.016 285.938));
   --destructive: light-dark(oklch(0.577 0.245 27.325), oklch(0.704 0.191 22.216));
+}
+
+/* Open Field tokens, the same names and light values as the landing page
+   (DESIGN.md at the repo root). The app keeps dark mode, so each token also
+   carries a dark value. */
+:root {
+  --surface: light-dark(#ffffff, #0b0c0b);
+  --surface-dim: light-dark(#fafafa, #111311);
+  --surface-container: light-dark(#f4f4f5, #1b1d1b);
+  --surface-container-high: light-dark(#e4e4e7, #2a2c2a);
+  --ink: light-dark(#09090b, #f4f4f5);
+  --ink-high: light-dark(#27272a, #ffffff);
+  --body: light-dark(#3f3f46, #d4d4d8);
+  --muted: light-dark(#52525b, #a1a1aa);
+  --subtle: light-dark(#71717a, #8f8f98);
+  --faint: light-dark(#a1a1aa, #6b6b73);
+  --line: light-dark(#ececee, rgb(255 255 255 / 0.1));
+  --line-soft: light-dark(#f4f4f5, rgb(255 255 255 / 0.06));
+  --line-warm: light-dark(#e8e6e1, rgb(255 255 255 / 0.14));
+  --background: var(--surface);
+  --foreground: var(--body);
+  --border: var(--line);
 }
 
 :root[data-theme="light"] {
@@ -56,6 +75,30 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
+  --color-surface: var(--surface);
+  --color-surface-dim: var(--surface-dim);
+  --color-surface-container: var(--surface-container);
+  --color-surface-container-high: var(--surface-container-high);
+  --color-ink: var(--ink);
+  --color-ink-high: var(--ink-high);
+  --color-body: var(--body);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-line-warm: var(--line-warm);
+  --color-sky: #8fc0ee;
+  --color-grass: #5f9a2f;
+
+  --radius-chip: 12px;
+  --radius-control: 14px;
+  --radius-card: 28px;
+  --radius-panel: 36px;
+
+  --shadow-float: 0 1px 2px rgb(9 9 11 / 0.05), 0 24px 48px -28px rgb(9 9 11 / 0.25);
+  --shadow-lift: 0 8px 24px -12px rgb(9 9 11 / 0.35);
+
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -64,6 +107,26 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* The glossy ink button from the landing page: top highlight, inner glow,
+   dark ring, small drop. In dark mode it turns light so it still stands out. */
+.btn-ink {
+  background: var(--ink);
+  color: var(--surface);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.5),
+    inset 0 9px 14px -5px rgb(117 123 133 / 0.4),
+    0 0 0 1.5px light-dark(#2c2e34, #d4d4d8),
+    0 4px 6px rgb(0 0 0 / 0.14);
+  transition: background-color 150ms ease-out;
+}
+.btn-ink:hover {
+  background: var(--ink-high);
+}
+.btn-ink:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 /* Markdown in assistant replies. Tailwind's preflight strips list markers and
