@@ -1,17 +1,17 @@
 # Graph Report - frostai  (2026-12-13)
 
 ## Corpus Check
-- 56 files · ~32,528 words
+- 58 files · ~33,936 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 12 file(s) not represented in the graph (top: (none) 6, .example 3, .ico 2)
 
 ## Summary
-- 642 nodes · 1186 edges · 35 communities (25 shown, 10 thin omitted)
+- 650 nodes · 1212 edges · 36 communities (26 shown, 10 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 21 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `81c3a4f0`
+- Built from commit: `22fa9494`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -23,7 +23,7 @@
 - attachments.py
 - ref_next
 - app/package.json
-- retrieval.py
+- has_documents
 - app/page.tsx
 - compilerOptions
 - schema.sql
@@ -34,7 +34,7 @@
 - landing/package.json
 - search
 - CountingQdrant
-- has_documents
+- attachments.py
 - FakeVoyage
 - app/eslint.config.mjs
 - passages_as_text
@@ -42,7 +42,7 @@
 - scripts
 - allowBuilds
 - allowBuilds
-- point_id
+- index_document
 - clsx
 - cn@^0.5.2
 - frostai
@@ -51,55 +51,56 @@
 - react-markdown
 - @supabase/supabase-js
 - tailwind-merge
+- chunk
 
 ## God Nodes (most connected - your core abstractions)
 1. `createClient()` - 27 edges
-2. `Composer()` - 18 edges
+2. `Composer()` - 19 edges
 3. `search()` - 17 edges
 4. `blocks_for()` - 16 edges
 5. `compilerOptions` - 16 edges
 6. `compilerOptions` - 16 edges
 7. `FakeClient` - 15 edges
 8. `plan()` - 14 edges
-9. `recall()` - 13 edges
-10. `Conversation()` - 13 edges
+9. `Conversation()` - 13 edges
+10. `recall()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Composer()` --indirect_call--> `listSkills()`  [INFERRED]
   app/src/components/composer.tsx → app/src/lib/memory.ts
-- `work()` --calls--> `add_memories()`  [EXTRACTED]
-  api/main.py → api/db.py
-- `test_storing_nothing_makes_no_request()` --calls--> `add_memories()`  [EXTRACTED]
-  api/test_memory.py → api/db.py
-- `test_an_upper_bound_on_its_own_is_also_exclusive()` --calls--> `events()`  [EXTRACTED]
-  api/test_memory.py → api/db.py
-- `test_one_day_is_a_range_that_holds_that_day()` --calls--> `events()`  [EXTRACTED]
-  api/test_memory.py → api/db.py
+- `ConversationPage()` --calls--> `Conversation()`  [EXTRACTED]
+  app/src/app/(chat)/c/[id]/page.tsx → app/src/app/(chat)/c/[id]/conversation.tsx
+- `send()` --calls--> `addMessage()`  [EXTRACTED]
+  app/src/app/(chat)/c/[id]/conversation.tsx → app/src/lib/chat.ts
+- `changeModel()` --calls--> `setModel()`  [EXTRACTED]
+  app/src/app/(chat)/c/[id]/conversation.tsx → app/src/lib/chat.ts
+- `signOut()` --calls--> `createClient()`  [EXTRACTED]
+  app/src/app/(chat)/layout.tsx → app/src/lib/supabase/client.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (35 total, 10 thin omitted)
+## Communities (36 total, 10 thin omitted)
 
 ### Community 0 - "test_memory.py"
-Cohesion: 0.06
-Nodes (37): add_memories(), _day_after(), events(), _get(), _headers(), memories(), skills(), system_prompt() (+29 more)
+Cohesion: 0.05
+Nodes (39): add_memories(), _day_after(), events(), _get(), _headers(), memories(), skills(), system_prompt() (+31 more)
 
 ### Community 1 - "chat.ts"
-Cohesion: 0.08
-Nodes (52): Bubble(), Conversation(), changeModel(), send(), ConversationPage(), Card(), open(), isMedia() (+44 more)
+Cohesion: 0.07
+Nodes (58): Bubble(), Conversation(), changeModel(), send(), ConversationPage(), Card(), open(), isMedia() (+50 more)
 
 ### Community 2 - "main.py"
-Cohesion: 0.06
-Nodes (23): enabled(), anthropic_client(), Attachment, build_messages(), chat(), tokens(), ChatMessage, ChatRequest (+15 more)
+Cohesion: 0.10
+Nodes (10): anthropic_client(), Attachment, build_messages(), chat(), tokens(), ChatMessage, ChatRequest, current_user() (+2 more)
 
 ### Community 3 - "createClient"
-Cohesion: 0.12
+Cohesion: 0.11
 Nodes (32): ChatLayout(), signOut(), BLANK, Memories(), Section(), SettingsPage(), SkillForm(), Skills() (+24 more)
 
 ### Community 4 - "attachments.py"
-Cohesion: 0.09
-Nodes (23): blocks_for(), client(), ensure_bucket(), _excerpt(), fetch(), key_for(), owned_by(), presign_download() (+15 more)
+Cohesion: 0.15
+Nodes (16): blocks_for(), key_for(), owned_by(), safe_name(), test_a_broken_spreadsheet_does_not_raise(), test_another_users_prefix_is_not_owned(), test_audio_and_video_say_they_cannot_be_read(), test_bytes_that_are_not_text_are_described_instead() (+8 more)
 
 ### Community 5 - "ref_next"
 Cohesion: 0.08
@@ -109,9 +110,9 @@ Nodes (18): nextConfig, @supabase/ssr@^0.12.7, GET(), geistMono, geistSans, meta
 Cohesion: 0.13
 Nodes (21): devDependencies, eslint@^10, eslint-config-next@16.5.0, tailwindcss@4.3.3, @tailwindcss/turbopack@4.3.3, @types/node@^20, @types/react@^19, @types/react-dom@^19 (+13 more)
 
-### Community 7 - "retrieval.py"
-Cohesion: 0.14
-Nodes (8): client(), _embed(), embed_dim(), ensure_collection(), index(), _pack(), voyage(), test_indexing_opens_the_gate_without_another_round_trip()
+### Community 7 - "has_documents"
+Cohesion: 0.15
+Nodes (13): client(), _embed(), embed_dim(), ensure_collection(), has_documents(), index(), voyage(), test_a_user_with_documents_is() (+5 more)
 
 ### Community 8 - "app/page.tsx"
 Cohesion: 0.06
@@ -130,8 +131,8 @@ Cohesion: 0.11
 Nodes (18): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+10 more)
 
 ### Community 12 - "test_retrieval.py"
-Cohesion: 0.18
-Nodes (14): _pdf_to_text(), text_for_index(), chunk(), test_a_pdf_that_cannot_be_parsed_is_skipped_not_raised(), test_chunk_count_is_capped(), test_chunks_overlap_so_a_boundary_sentence_stays_whole(), test_empty_text_yields_nothing(), test_images_and_media_are_not_indexed() (+6 more)
+Cohesion: 0.21
+Nodes (10): _pdf_to_text(), text_for_index(), point_id(), test_a_pdf_that_cannot_be_parsed_is_skipped_not_raised(), test_images_and_media_are_not_indexed(), test_point_id_differs_per_chunk_and_per_file(), test_point_id_is_stable_so_reindexing_replaces(), test_spreadsheet_becomes_csv() (+2 more)
 
 ### Community 13 - "components.json"
 Cohesion: 0.11
@@ -153,13 +154,13 @@ Nodes (10): search(), FakePoint, test_a_question_matching_nothing_returns_nothin
 Cohesion: 0.18
 Nodes (6): CountingQdrant, FakeQdrant, gated(), install(), wired(), install()
 
-### Community 18 - "has_documents"
-Cohesion: 0.29
-Nodes (6): has_documents(), test_a_user_with_documents_is(), test_a_user_with_no_documents_is_not_offered_the_tool(), test_disabled_retrieval_offers_nothing(), test_the_answer_is_cached_so_it_is_not_a_round_trip_per_message(), test_the_gate_is_scoped_to_one_user()
+### Community 18 - "attachments.py"
+Cohesion: 0.11
+Nodes (7): client(), ensure_bucket(), _excerpt(), fetch(), presign_download(), presign_upload(), _sheet_to_csv()
 
 ### Community 21 - "passages_as_text"
-Cohesion: 0.40
-Nodes (3): passages_as_text(), test_no_passages_says_so_rather_than_returning_empty(), test_passages_name_each_source()
+Cohesion: 0.29
+Nodes (4): run_search(), passages_as_text(), test_no_passages_says_so_rather_than_returning_empty(), test_passages_name_each_source()
 
 ### Community 22 - "dependencies"
 Cohesion: 0.12
@@ -177,29 +178,33 @@ Nodes (3): allowBuilds, sharp, unrs-resolver
 Cohesion: 0.50
 Nodes (3): allowBuilds, sharp, unrs-resolver
 
-### Community 26 - "point_id"
-Cohesion: 0.67
-Nodes (3): point_id(), test_point_id_differs_per_chunk_and_per_file(), test_point_id_is_stable_so_reindexing_replaces()
+### Community 26 - "index_document"
+Cohesion: 0.15
+Nodes (10): enabled(), create_upload(), download_url(), ExtractRequest, health(), index_document(), me(), remember() (+2 more)
+
+### Community 35 - "chunk"
+Cohesion: 0.20
+Nodes (8): chunk(), _pack(), test_chunk_count_is_capped(), test_chunks_overlap_so_a_boundary_sentence_stays_whole(), test_empty_text_yields_nothing(), test_one_giant_paragraph_is_cut_on_length(), test_paragraphs_pack_into_windows(), test_short_text_is_one_chunk()
 
 ## Knowledge Gaps
 - **1 isolated node(s):** `frostai`
-  These have ≤1 connection - possible missing edges. (Counts symbols only; 202 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+  These have ≤1 connection - possible missing edges. (Counts symbols only; 203 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **10 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `lucide-react` connect `createClient` to `chat.ts`, `app/package.json`, `dependencies`?**
-  _High betweenness centrality (0.023) - this node is a cross-community bridge._
+  _High betweenness centrality (0.025) - this node is a cross-community bridge._
 - **What connects `frostai` to the rest of the system?**
   _1 weakly-connected nodes found - possible missing edges._
 - **Should `test_memory.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.05583972719522592 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.053923541247484906 - nodes in this community are weakly interconnected._
 - **Why does `createClient()` connect `createClient` to `chat.ts`?**
   _High betweenness centrality (0.009) - this node is a cross-community bridge._
 - **Should `chat.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.07550482879719052 - nodes in this community are weakly interconnected._
-- **Why does `recall()` connect `test_memory.py` to `main.py`?**
+  _Cohesion score 0.06925418569254185 - nodes in this community are weakly interconnected._
+- **Why does `recall()` connect `test_memory.py` to `main.py`, `index_document`?**
   _High betweenness centrality (0.009) - this node is a cross-community bridge._
 - **Should `main.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.06184012066365008 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.09852216748768473 - nodes in this community are weakly interconnected._

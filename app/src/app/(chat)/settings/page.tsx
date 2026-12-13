@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Separator } from "@/components/ui/separator";
+import { Badge } from "@/components/brand";
 import {
   deleteSkill,
   forget,
@@ -17,13 +17,14 @@ import {
 import { SKILL_LIBRARY } from "@/lib/skill-library";
 
 const button =
-  "rounded-full border border-black/15 px-4 py-2 text-sm font-medium text-black transition-colors hover:bg-black/5 disabled:opacity-50 dark:border-white/20 dark:text-zinc-50 dark:hover:bg-white/10";
-const primary =
-  "rounded-full bg-black px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-zinc-700 disabled:opacity-50 dark:bg-zinc-50 dark:text-black dark:hover:bg-white";
+  "flex h-10 items-center rounded-control border border-line-warm bg-surface px-4 text-[14px] font-medium text-ink transition-colors hover:bg-surface-container disabled:opacity-50";
+const primary = "btn-ink flex h-10 items-center rounded-control px-4 text-[14px] font-medium";
 const field =
-  "w-full rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-sm text-black outline-none placeholder:text-zinc-400 focus:border-black/30 dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-50 dark:placeholder:text-zinc-500 dark:focus:border-white/35";
-const heading = "text-sm font-semibold text-black dark:text-zinc-50";
-const muted = "text-sm text-zinc-500 dark:text-zinc-400";
+  "w-full rounded-control border border-line-warm bg-surface px-4 py-3 text-[15px] text-ink outline-none placeholder:text-faint focus:border-faint";
+const heading = "text-[14px] font-medium text-ink";
+const muted = "text-[14px] text-subtle";
+// One row in a list of memories or skills.
+const row = "flex items-start gap-3 rounded-chip border border-line bg-surface px-4 py-3";
 
 function Section({
   title,
@@ -35,10 +36,10 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-4 rounded-card border border-line bg-surface-dim p-6 md:p-8">
       <div>
-        <h2 className="text-lg font-semibold text-black dark:text-zinc-50">{title}</h2>
-        <p className={`mt-0.5 ${muted}`}>{description}</p>
+        <h2 className="text-[22px] tracking-[-0.02em] text-ink">{title}</h2>
+        <p className="mt-1.5 max-w-[560px] text-[15px] leading-[1.6] text-body">{description}</p>
       </div>
       {children}
     </section>
@@ -90,7 +91,7 @@ function SystemPrompt() {
           </button>
         )}
         {save.error && (
-          <p className="text-sm text-red-600 dark:text-red-400">
+          <p className="text-[14px] text-red-600 dark:text-red-400">
             {(save.error as Error).message}
           </p>
         )}
@@ -121,19 +122,20 @@ function Memories() {
           {memories.map((memory) => (
             <li
               key={memory.id}
-              className="flex items-start gap-3 rounded-xl border border-black/10 px-3.5 py-2.5 dark:border-white/15"
+              className={row}
             >
-              <span className="flex-1 text-sm text-black dark:text-zinc-50">
+              <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-sky" />
+              <span className="flex-1 text-[14.5px] text-ink">
                 {memory.fact}
               </span>
-              <span className={`shrink-0 text-xs ${muted}`}>
+              <span className="mt-0.5 shrink-0 text-[12.5px] text-faint">
                 {new Date(memory.created_at).toLocaleDateString()}
               </span>
               <button
                 type="button"
                 aria-label={`Forget: ${memory.fact}`}
                 onClick={() => remove.mutate(memory.id)}
-                className="shrink-0 text-zinc-400 transition-colors hover:text-red-600 dark:hover:text-red-400"
+                className="shrink-0 text-faint transition-colors hover:text-red-600 dark:hover:text-red-400"
               >
                 <Trash2 aria-hidden className="size-4" />
               </button>
@@ -178,7 +180,7 @@ function SkillForm({
   const ready = form.name.trim() && form.description.trim() && form.instructions.trim();
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-black/10 p-4 dark:border-white/15">
+    <div className="flex flex-col gap-4 rounded-[20px] border border-line bg-surface p-5">
       <label className="flex flex-col gap-1.5">
         <span className={heading}>Name</span>
         <input
@@ -199,7 +201,7 @@ function SkillForm({
           placeholder="Reviewing a diff for bugs and risk."
           onChange={(event) => setForm({ ...form, description: event.target.value })}
         />
-        <span className="text-xs text-zinc-500 dark:text-zinc-400">
+        <span className="text-[12.5px] text-subtle">
           This is what the assistant reads to decide the skill applies, so write
           it as the kind of request rather than as a feature.
         </span>
@@ -230,7 +232,7 @@ function SkillForm({
           Cancel
         </button>
         {save.error && (
-          <p className="text-sm text-red-600 dark:text-red-400">
+          <p className="text-[14px] text-red-600 dark:text-red-400">
             {(save.error as Error).message}
           </p>
         )}
@@ -264,11 +266,11 @@ function Skills() {
           {skills.map((skill) => (
             <li
               key={skill.id}
-              className="flex items-start gap-3 rounded-xl border border-black/10 px-3.5 py-2.5 dark:border-white/15"
+              className={row}
             >
-              <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-zinc-400" />
+              <Sparkles aria-hidden className="mt-0.5 size-4 shrink-0 text-grass" />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-sm font-medium text-black dark:text-zinc-50">
+                <span className="text-[14.5px] font-medium text-ink">
                   {skill.name}
                 </span>
                 <span className={muted}>{skill.description}</span>
@@ -277,7 +279,7 @@ function Skills() {
                 type="button"
                 aria-label={`Edit ${skill.name}`}
                 onClick={() => setEditing(skill)}
-                className="shrink-0 text-zinc-400 transition-colors hover:text-black dark:hover:text-zinc-50"
+                className="shrink-0 text-faint transition-colors hover:text-ink"
               >
                 <Pencil aria-hidden className="size-4" />
               </button>
@@ -285,7 +287,7 @@ function Skills() {
                 type="button"
                 aria-label={`Delete ${skill.name}`}
                 onClick={() => remove.mutate(skill.id)}
-                className="shrink-0 text-zinc-400 transition-colors hover:text-red-600 dark:hover:text-red-400"
+                className="shrink-0 text-faint transition-colors hover:text-red-600 dark:hover:text-red-400"
               >
                 <Trash2 aria-hidden className="size-4" />
               </button>
@@ -314,10 +316,10 @@ function Skills() {
             {available.map((skill) => (
               <li
                 key={skill.name}
-                className="flex items-center gap-3 rounded-xl border border-dashed border-black/15 px-3.5 py-2.5 dark:border-white/20"
+                className="flex items-center gap-3 rounded-chip border border-dashed border-line-warm px-4 py-3"
               >
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-sm font-medium text-black dark:text-zinc-50">
+                  <span className="text-[14.5px] font-medium text-ink">
                     {skill.name}
                   </span>
                   <span className={muted}>{skill.description}</span>
@@ -342,14 +344,15 @@ function Skills() {
 export default function SettingsPage() {
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-6 py-10">
-        <h1 className="text-2xl font-semibold text-black dark:text-zinc-50">
-          Settings
-        </h1>
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-12">
+        <div className="mb-6 flex flex-col gap-4">
+          <Badge>Settings</Badge>
+          <h1 className="text-[36px] leading-[1.1] font-normal tracking-[-0.03em] text-ink md:text-[44px]">
+            Make it yours
+          </h1>
+        </div>
         <SystemPrompt />
-        <Separator />
         <Memories />
-        <Separator />
         <Skills />
       </div>
     </div>

@@ -1,16 +1,22 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { AsciiVeil } from "@/components/ascii-veil";
 import { Composer } from "@/components/composer";
 import { DEFAULT_MODEL, startConversation, type Attachment } from "@/lib/chat";
 
 const starter =
-  "flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-zinc-500 transition-colors hover:bg-black/5 hover:text-black focus-visible:bg-black/5 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-zinc-50 dark:focus-visible:bg-white/10";
+  "flex cursor-pointer items-center gap-2 rounded-chip border border-line bg-surface/80 px-3.5 py-2 text-[14px] text-body backdrop-blur-sm transition-colors hover:border-line-warm hover:bg-surface hover:text-ink";
 
-const starterIcon = "size-4.5 shrink-0 text-zinc-400 dark:text-zinc-500";
+const starterIcon = "size-4 shrink-0 text-subtle";
+
+// The landing hero's hills, an Unsplash original.
+const rollingHills =
+  "https://images.unsplash.com/photo-1771556708464-ffda8c4a3a1e?auto=format";
 
 export default function NewChatPage() {
   const router = useRouter();
@@ -36,16 +42,25 @@ export default function NewChatPage() {
 
   return (
     <div className="relative flex flex-1 flex-col overflow-hidden">
-      {/* Backgrounds from the Super Visuals library: a watercolour horizon for
-          light, sapphire light curtains for dark. Masked so both fade out well
-          before they reach the composer. */}
+      {/* The landing hero's hills and ASCII glow, fading up into the page so
+          they never sit behind the composer. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-[url(/backgrounds/pastel-hills.webp)] bg-cover bg-bottom bg-no-repeat opacity-90 [mask-image:linear-gradient(to_top,black_35%,transparent)] dark:bg-[url(/backgrounds/sapphire-curtains.webp)] dark:opacity-30"
-      />
+        className="absolute inset-x-0 bottom-0 h-[46%] [mask-image:linear-gradient(to_bottom,transparent,black_45%)]"
+      >
+        <Image
+          src={rollingHills}
+          alt=""
+          fill
+          priority
+          sizes="(min-width: 768px) 80vw, 100vw"
+          className="object-cover object-[50%_58%] dark:brightness-[0.55]"
+        />
+        <AsciiVeil />
+      </div>
 
-      <div className="relative mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-6 pb-16">
-        <h1 className="mb-7 text-center text-[2.125rem] leading-tight font-medium tracking-[-0.03em] text-black sm:text-[2.5rem] dark:text-zinc-50">
+      <div className="relative mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-6 pb-[18vh]">
+        <h1 className="mb-8 text-center text-[40px] leading-[1.08] font-normal tracking-[-0.035em] text-balance text-ink sm:text-[52px]">
           What are we looking into?
         </h1>
         <Composer
@@ -54,7 +69,7 @@ export default function NewChatPage() {
           model={model}
           onModelChange={setModel}
         />
-        <div className="mt-3 flex flex-col items-start px-1.5">
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
           {/* Opens the composer's own file input, so attaching from here goes
               through the same upload as the + button inside it. */}
           <button

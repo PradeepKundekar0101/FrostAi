@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { formatSize } from "@/components/attachment";
+import { FileIcon, formatSize } from "@/components/attachment";
 import {
   Select,
   SelectContent,
@@ -136,7 +136,7 @@ export function Composer({
         <ul
           role="listbox"
           aria-label="Skills"
-          className="absolute bottom-full left-0 z-10 mb-2 w-full overflow-hidden rounded-2xl border border-black/10 bg-white py-1 shadow-[0_8px_30px_-8px_rgba(0,0,0,0.25)] dark:border-white/15 dark:bg-zinc-950 dark:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.8)]"
+          className="absolute bottom-full left-0 z-10 mb-2 w-full overflow-hidden rounded-[20px] border border-line bg-surface p-1.5 shadow-float"
         >
           {matches.map((option, index) => (
             <li key={option.id}>
@@ -151,14 +151,14 @@ export function Composer({
                   event.preventDefault();
                   choose(option);
                 }}
-                className={`flex w-full flex-col items-start gap-0.5 px-3.5 py-2 text-left ${
-                  index === highlighted ? "bg-black/5 dark:bg-white/10" : ""
+                className={`flex w-full flex-col items-start gap-0.5 rounded-chip px-3.5 py-2 text-left ${
+                  index === highlighted ? "bg-surface-container" : ""
                 }`}
               >
-                <span className="text-sm font-medium text-black dark:text-zinc-50">
+                <span className="text-[14px] font-medium text-ink">
                   {option.name}
                 </span>
-                <span className="line-clamp-1 text-xs text-zinc-500 dark:text-zinc-400">
+                <span className="line-clamp-1 text-[12.5px] text-subtle">
                   {option.description}
                 </span>
               </button>
@@ -167,17 +167,17 @@ export function Composer({
         </ul>
       )}
 
-      <div className="rounded-3xl border border-black/10 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_-12px_rgba(0,0,0,0.12)] transition-colors focus-within:border-black/25 dark:border-white/15 dark:bg-zinc-950 dark:shadow-none dark:focus-within:border-white/30">
+      <div className="rounded-[24px] border border-line-warm bg-surface shadow-float transition-colors focus-within:border-faint">
         {skill && (
           <div className="px-3 pt-3">
-            <span className="flex w-fit items-center gap-1.5 rounded-full bg-black/5 py-1.5 pr-1.5 pl-3 text-xs dark:bg-white/10">
+            <span className="flex w-fit items-center gap-1.5 rounded-chip bg-surface-container py-1.5 pr-1.5 pl-3 text-[12.5px] font-medium text-body">
               <Sparkles aria-hidden className="size-3.5 shrink-0" />
               {skill.name}
               <button
                 type="button"
                 aria-label={`Do not use the ${skill.name} skill`}
                 onClick={() => setSkill(null)}
-                className="grid size-5 place-items-center rounded-full text-zinc-500 transition-colors hover:bg-black/10 hover:text-black dark:text-zinc-400 dark:hover:bg-white/15 dark:hover:text-zinc-50"
+                className="grid size-5 place-items-center rounded-full text-subtle transition-colors hover:bg-surface-container-high hover:text-ink"
               >
                 <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round">
                   <path d="M6 6l12 12M18 6L6 18" />
@@ -192,10 +192,11 @@ export function Composer({
             {attachments.map((attachment) => (
               <span
                 key={attachment.key}
-                className="flex items-center gap-2 rounded-full bg-black/5 py-1.5 pr-1.5 pl-3 text-xs dark:bg-white/10"
+                className="flex items-center gap-2 rounded-chip bg-surface-container py-1.5 pr-1.5 pl-2.5 text-[12.5px] text-body"
               >
+                <FileIcon name={attachment.name} size={16} />
                 <span className="max-w-50 truncate">{attachment.name}</span>
-                <span className="text-zinc-500 dark:text-zinc-400">
+                <span className="text-subtle">
                   {formatSize(attachment.size)}
                 </span>
                 <button
@@ -206,7 +207,7 @@ export function Composer({
                       current.filter((a) => a.key !== attachment.key),
                     )
                   }
-                  className="grid size-5 place-items-center rounded-full text-zinc-500 transition-colors hover:bg-black/10 hover:text-black dark:text-zinc-400 dark:hover:bg-white/15 dark:hover:text-zinc-50"
+                  className="grid size-5 place-items-center rounded-full text-subtle transition-colors hover:bg-surface-container-high hover:text-ink"
                 >
                   <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round">
                     <path d="M6 6l12 12M18 6L6 18" />
@@ -215,7 +216,7 @@ export function Composer({
               </span>
             ))}
             {uploading > 0 && (
-              <span className="rounded-full border border-dashed border-black/15 px-3 py-1.5 text-xs text-zinc-500 dark:border-white/20 dark:text-zinc-400">
+              <span className="rounded-chip border border-dashed border-line-warm px-3 py-1.5 text-[12.5px] text-subtle">
                 Uploading {uploading}…
               </span>
             )}
@@ -233,10 +234,10 @@ export function Composer({
           }}
           onKeyDown={onKeyDown}
           placeholder="Ask anything, or / for a skill"
-          className="max-h-48 w-full resize-none bg-transparent px-4.5 pt-4 pb-1 text-[0.9375rem] leading-6 text-black outline-none placeholder:text-zinc-400 dark:text-zinc-50 dark:placeholder:text-zinc-500"
+          className="max-h-48 w-full resize-none bg-transparent px-5 pt-4 pb-1 text-[16px] leading-6 text-ink outline-none placeholder:text-faint"
         />
 
-        <div className="flex items-center gap-1 px-2.5 pb-2.5">
+        <div className="flex items-center gap-1 px-2.5 pb-2.5 pl-3">
           <input
             ref={fileInput}
             id="composer-files"
@@ -249,7 +250,7 @@ export function Composer({
             type="button"
             onClick={() => fileInput.current?.click()}
             aria-label="Attach files"
-            className="grid size-9 shrink-0 place-items-center rounded-full text-zinc-500 transition-colors hover:bg-black/5 hover:text-black focus-visible:bg-black/5 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-zinc-50 dark:focus-visible:bg-white/10"
+            className="grid size-9 shrink-0 place-items-center rounded-control text-subtle transition-colors hover:bg-surface-container hover:text-ink focus-visible:bg-surface-container"
           >
             <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
               <path d="M12 5v14M5 12h14" />
@@ -260,7 +261,7 @@ export function Composer({
             <SelectTrigger
               size="sm"
               aria-label="Model"
-              className="min-w-0 rounded-full border-0 bg-transparent px-2.5 text-sm text-zinc-600 shadow-none transition-colors hover:bg-black/5 focus-visible:ring-0 data-[size=sm]:h-8 dark:bg-transparent dark:text-zinc-400 dark:hover:bg-white/10"
+              className="min-w-0 rounded-chip border-0 bg-transparent px-2.5 text-[14px] text-muted shadow-none transition-colors hover:bg-surface-container focus-visible:ring-0 data-[size=sm]:h-8 dark:bg-transparent dark:hover:bg-surface-container"
             >
               <SelectValue />
             </SelectTrigger>
@@ -277,7 +278,7 @@ export function Composer({
             type="submit"
             disabled={busy || empty}
             aria-label="Send message"
-            className="ml-auto grid size-9 shrink-0 place-items-center rounded-full bg-black text-white transition-colors hover:bg-zinc-700 disabled:bg-black/10 disabled:text-black/30 dark:bg-zinc-50 dark:text-black dark:hover:bg-white dark:disabled:bg-white/15 dark:disabled:text-white/40"
+            className="btn-ink ml-auto grid size-10 shrink-0 place-items-center rounded-control"
           >
             <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 19V5M6 11l6-6 6 6" />
@@ -287,7 +288,7 @@ export function Composer({
       </div>
 
       {error && (
-        <p className="px-1 text-xs text-red-600 dark:text-red-400">{error}</p>
+        <p className="px-1 text-[12.5px] text-red-600 dark:text-red-400">{error}</p>
       )}
     </form>
   );
